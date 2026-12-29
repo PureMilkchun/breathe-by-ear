@@ -1,0 +1,36 @@
+.thinking{position:absolute;left:26px;display:flex;align-items:center;gap:13px;padding:15px 22px 15px 17px;font-size:17px;font-weight:510;background:linear-gradient(112deg,#fffffff0,#ffffff68);border:1px solid #ffffffdb;border-radius:42px;box-shadow:0 12px 38px #09302714,inset 0 2px 6px white;backdrop-filter:blur(24px);color:var(--focus)}
+.E .thinking{left:50%;transform:translateX(-50%);white-space:nowrap}
+.thinking span{display:flex;align-items:center;gap:5px;height:24px}
+.thinking i{width:9px;height:9px;border-radius:50%;background:var(--focus);animation:thought 1.1s ease-in-out infinite;box-shadow:0 3px 10px var(--depth)}
+.thinking i:nth-child(2){animation-delay:-.87s}.thinking i:nth-child(3){animation-delay:-.64s}
+@keyframes thought{0%,100%{transform:translateY(2px) scale(.72);opacity:.3;filter:blur(1.4px)}40%{transform:translateY(-3px) scale(1.12);opacity:.9;filter:none}}
+#ui .type span,#ui .quote span{transition:opacity .1s linear}
+@media(prefers-reduced-motion:reduce){.thinking i{animation:none}}
+#tools{padding:20px 18px;max-height:90dvh;overscroll-behavior:contain;scrollbar-width:thin}
+#tools h2{font-size:21px;letter-spacing:-.02em}#tools p{font-size:12px;line-height:1.46}
+#tools section{align-items:stretch}
+#tools button{line-height:1.25;font-size:14px;padding:6px 5px}
+#tools button small,#tools .sub{display:block;font-size:11px;font-weight:450;opacity:.76;line-height:1.35;margin-top:2px}
+#tools .number{display:flex;align-items:center;justify-content:space-between;padding:5px 4px 5px 9px}
+#tools .number strong{font-weight:550;text-align:left}
+#tools .number button{border-radius:50%;background:white;max-width:42px;min-height:40px;flex:0 0 40px;font-size:20px;box-shadow:0 2px 4px #12382210}
+#tools output{min-width:52px;text-align:center;display:inline-block;font-size:18px;font-weight:540;font-variant-numeric:tabular-nums}
+#tools .number div{display:flex;align-items:center}
+#tools .tabbar{margin:15px 0 12px}
+#tools .tabbar button.active{color:#fff;background:#234d40}
+#tools .tempo{background:#e6eee5;border-radius:22px;padding:1px 4px}
+#tools .split{display:flex;gap:10px;align-items:center;font-size:13px;margin:13px 3px}
+#tools input[type=checkbox]{appearance:auto;flex:none;min-height:0;height:19px;width:19px;accent-color:#204d3e}
+#tools .signal{display:flex;gap:3px;justify-content:center;align-items:center;height:64px;margin:10px auto}
+.signal i{width:4px;height:3px;border-radius:4px;background:currentColor;transition:height .12s}
+#ui .signal{position:absolute;bottom:65px;display:flex;gap:3px;align-items:center;height:64px;left:50%;transform:translateX(-50%);opacity:.76}
+#ui .signal.idle{visibility:hidden}
+#tools button:disabled{opacity:.4}
+#tools .tabbar button{font-size:13px}
+#tools #status{padding:3px 2px}
+#tools #ip{width:65%;min-width:0;font:15px Inter,sans-serif}
+#tools select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tools .danger{color:#814426}
+
+
+#ui .guide{transition:opacity .3s ease}

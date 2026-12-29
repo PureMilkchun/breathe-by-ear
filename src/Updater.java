@@ -17,7 +17,7 @@ final class Updater {
  boolean waiting,busy,zh;
  JSONObject latest;
  Updater(Main a){this.a=a;}
- String t(String en,String cn){return zh?cn:en;}
+ String t(String en,String cn){return cn+" · "+en;}
  void notice(String s){a.js("report("+JSONObject.quote(s)+")");}
  void ui(Runnable r){a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())r.run();});}
  void fail(){ui(()->{busy=false;notice(t("Could not verify this release. Check GitHub access and retry.","无法获取或验证版本，请检查 GitHub 连接后重试。"));});}
@@ -56,10 +56,10 @@ final class Updater {
     long current=a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode();
     ui(()->{
      busy=false;
-     if(code<=current){notice(t("Up to date · ","已是最新版本 · ")+version);return;}
+     if(code<=current){notice(t("Up to date ","已是最新版本")+version);return;}
      latest=info;
      notice("v"+version);
-     new AlertDialog.Builder(a).setTitle(t("Update to ","更新到 ")+version)
+     new AlertDialog.Builder(a).setTitle(t("Update to ","更新到")+version)
       .setMessage(t("Download from GitHub and open the system installer?","从 GitHub 下载并打开系统安装器？"))
       .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->download()).show();
     });

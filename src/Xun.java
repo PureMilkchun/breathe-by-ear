@@ -2,6 +2,7 @@ package io.github.puremilkchun.breathe;
 import java.net.*;
 import java.io.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 /** One read-only stream. Invalid and masked frames never count as a release. */
 final class Xun {
@@ -28,7 +29,12 @@ final class Xun {
    JSONObject root=new JSONObject(bytes.toString("UTF-8")),b=root.getJSONObject("blow");
    seq=root.optLong("seq");boot=root.optLong("boot");
    boolean active=b.getBoolean("active"),valid=!b.getBoolean("warm")&&!b.getBoolean("masked");
-   return probe?"probeResult(true)":"reading(true,"+active+","+valid+")";
+   JSONArray data=root.optJSONArray("data"),levels=new JSONArray();
+   if(data!=null)for(int i=Math.max(0,data.length()-32);i<data.length();i++){
+    JSONArray row=data.optJSONArray(i);
+    if(row!=null&&row.length()>1&&!row.isNull(1))levels.put(row.getInt(1));
+   }
+   return probe?"probeResult(true)":"reading(true,"+active+","+valid+","+levels+")";
   }catch(Exception ignored){return probe?"probeResult(false)":"reading(false,false,false)";}
   finally{if(c!=null)c.disconnect();}
  }

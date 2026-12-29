@@ -188,7 +188,7 @@ class Print extends Loom {
 // Position and derivative are captured at the input timestamp, independently of frame rate.
 // Nominal times only. Local wind, inertia and micro-motion keep wall time.
 // Reparameterise only the main travel. Fast lead-in, long diminishing tail.
-const IN_TIME=8, OUT_TIME=12
+let IN_TIME=8, OUT_TIME=12
 function distanceClock(x,blowing){
  return x+(blowing?.97:.68)*x*(1-x)**5
 }
@@ -295,17 +295,24 @@ const breath=new Breath()
 let prompted=false,fg,ready=false,failed=false,frame=0,dt=0,elapsed=0,last=0,loading=false
 const now=()=>performance.now()*.001
 function reset(k){
- prompted=false;breath.reset();elapsed=dt=0;last=now()
- if(k===8){breath.turn(true,8);elapsed=8;dt=freeze?3.4:0}
+ IN_TIME=durations[9];OUT_TIME=durations[10];sent=0;prompted=false;breath.reset();elapsed=dt=0;last=now()
+ if(k===8){breath.turn(true,IN_TIME);elapsed=IN_TIME;dt=freeze?3.4:0}
  else if(freeze)elapsed=dt=5.3
 }
 function update(){
  let t=now(),d=Math.max(0,t-last);last=t
  if(!freeze){elapsed+=d;dt+=d}
 }
-function turn(out){prompted=false;update();breath.turn(out,dt);dt=0}
+function turn(out){
+ prompted=false;update();sent=0
+ IN_TIME=durations[9];OUT_TIME=durations[10]
+ breath.turn(out,dt)
+ if(!live)breath.span=out?OUT_TIME:IN_TIME
+ dt=0
+}
 function draw(){
  const live=breath.sample(dt),power=live[air],out=breath.out
+ sendPhase(out,dt,breath.span,power)
  if(!out&&dt>=breath.span&&id===9){
  $('.type h1').textContent=zh?'轻轻吹气。':'Blow gently.'
  if(!prompted&&voice&&!demo){speech?.pause();speech=audio('out'+round);startClip(speech)}

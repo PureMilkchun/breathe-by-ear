@@ -21,6 +21,7 @@ public final class Main extends Activity {
  volatile boolean chinese=false;
  String pending;
  boolean probeOnly;
+ final LightSender light=new LightSender();
  final Updater updates=new Updater(this);
  final ScheduledExecutorService sensor=Executors.newSingleThreadScheduledExecutor();
  ScheduledFuture<?> loop;
@@ -71,8 +72,8 @@ public final class Main extends Activity {
  public void onBackPressed(){js("backPressed()");}
  public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
  public void onResume(){super.onResume();web.onResume();updates.resume();}
- public void onStop(){js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
- public void onDestroy(){cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
+ public void onStop(){light.off();js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
+ public void onDestroy(){light.close();cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
  public final class Bridge {
   @JavascriptInterface public String version(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
   @JavascriptInterface public void speak(String message){runOnUiThread(()->{
@@ -81,6 +82,14 @@ public final class Main extends Activity {
   });}
   @JavascriptInterface public boolean canSpeak(){return chinese;}
   @JavascriptInterface public void leave(){runOnUiThread(()->moveTaskToBack(true));}
+  @JavascriptInterface public void enableLAN(){runOnUiThread(()->{
+   if(Build.VERSION.SDK_INT>=37&&checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED)
+    requestPermissions(new String[]{LAN},18);
+  });}
+  @JavascriptInterface public void phase(String ip,int mode,int round,int length,int elapsed,int level){
+   if(Build.VERSION.SDK_INT<37||checkSelfPermission(LAN)==PackageManager.PERMISSION_GRANTED)
+    light.emit(ip,mode,round,length,elapsed,level);
+  }
   @JavascriptInterface public void probe(String ip){runOnUiThread(()->connect(ip,true));}
   @JavascriptInterface public void watch(String ip){runOnUiThread(()->connect(ip,false));}
   @JavascriptInterface public void update(boolean zh){runOnUiThread(()->updates.check(zh));}
@@ -101,8 +110,9 @@ public final class Main extends Activity {
  }
  public void onRequestPermissionsResult(int code,String[] p,int[] result){
   super.onRequestPermissionsResult(code,p,result);
+  if(code==18){if(result.length==0||result[0]!=PackageManager.PERMISSION_GRANTED)js("permissionDenied()");return;}
   if(code!=17||pending==null)return;
   if(result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)connect(pending,probeOnly);
-  else js("localStorage.input='script';live=false;jump(1);panel();probeResult(false)");
+  else js("permissionDenied()");
  }
 }
