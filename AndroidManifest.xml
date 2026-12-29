@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.puremilkchun.breathe" android:versionCode="1" android:versionName="1.0.0">
+ <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="37"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <application android:label="@string/app_name" android:allowBackup="false" android:usesCleartextTraffic="true" android:icon="@drawable/mark" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:hardwareAccelerated="true">
+  <activity android:name=".Main" android:exported="true" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <provider android:name=".Installer" android:authorities="io.github.puremilkchun.breathe.update" android:exported="false" android:grantUriPermissions="true"/>
+ </application>
+</manifest>
