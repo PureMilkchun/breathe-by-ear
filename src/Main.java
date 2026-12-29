@@ -71,7 +71,7 @@ public final class Main extends Activity {
  }
  public void onBackPressed(){js("backPressed()");}
  public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
- public void onResume(){super.onResume();web.onResume();updates.resume();}
+ public void onResume(){super.onResume();web.onResume();js("window.returnToScreen?.()");updates.resume();}
  public void onStop(){light.off();js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
  public void onDestroy(){light.close();cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
  public final class Bridge {

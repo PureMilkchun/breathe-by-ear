@@ -13,17 +13,24 @@ function cue(k){
  x.play().catch(()=>{})
  if(k==='xun')x.ontimeupdate=()=>{if(id===13&&$('.track'))$('.track').style.setProperty('--at',(x.currentTime/11.2)*100+'%')}
 }
+// One continuous loop from preview through home and the exercise.
+let playingSound='none'
 function atmosphere(){
- bg?.pause();bg=null
- if(amb!=='none'&&!wire){bg=sample(amb);bg.loop=true;bg.volume=.16;bg.play().catch(()=>{})}
+ if(amb==='none'||wire||playingSound!==amb){
+  bg?.pause();bg=null;playingSound='none'
+ }
+ if(amb==='none'||wire)return
+ if(!bg){bg=sample(amb);bg.loop=true;playingSound=amb}
+ bg.volume=.16
+ if(bg.paused)bg.play().catch(e=>{if(e.name!=='AbortError')console.warn('Ambience:',e.name)})
 }
 function choose(i){amb=modes[i];localStorage.sound=amb;atmosphere();draw()}
-function soundDone(){stop();show(1)}
-function begin(skip){stop();quiet=skip;auto=true;completed=0;round=1;finishSoon=false;atmosphere();show(2)}
+function soundDone(){show(1);atmosphere()}
+function begin(skip){stop(true);quiet=skip;auto=true;completed=0;round=1;finishSoon=false;atmosphere();show(2)}
 function clearScene(){
  run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);cue(null)
 }
-function stop(){auto=false;clearScene();bg?.pause();disconnect()}
+function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();disconnect()}
 function replay(){stop();auto=true;show(12)}
 function jump(n){
  stop();quiet=false;completed=(n>=11&&n<=15)?3:0;round=1;restore=9;finishSoon=false

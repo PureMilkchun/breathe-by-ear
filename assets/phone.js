@@ -180,6 +180,16 @@ addEventListener('pointerup',e=>{
 })
 for(const event of ['pointercancel','blur'])addEventListener(event,cancel)
 document.addEventListener('contextmenu',e=>{if(!tools.open)e.preventDefault()})
-function backPressed(){if(tools.open)tools.close();else if(id===1)window.Host?.leave();else jump(1)}
-function leaveScreen(){cancel();if(auto||id===18)jump(1)}
+function backPressed(){if(tools.open)tools.close();else if(id===1)window.Host?.leave();else if(id===18)soundDone();else jump(1)}
+let resumeAmbience=false
+function leaveScreen(){
+ cancel()
+ resumeAmbience=(id===1||id===18)&&!!bg&&!bg.paused
+ if(auto||id===18)jump(1)
+ else bg?.pause()
+}
+function returnToScreen(){
+ if(resumeAmbience&&id===1)atmosphere()
+ resumeAmbience=false
+}
 amb=modes.includes(localStorage.sound)?localStorage.sound:'none';jump(1)
