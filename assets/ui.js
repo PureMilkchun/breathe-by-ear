@@ -46,7 +46,7 @@ function english(n){
  case 12:return step('Hold it to<br>your ear.','Listen for the sound of each breath.')+hand(2)
  case 13:return step('Your breath,<br>in sound.')+'<div class="track">'+voiceBars(53)+'</div>'
  case 14:return step('Until<br>next time.','You can put the xun down now.')+drops
- case 15:return steps('One more<br>listen?','Hear your last session again.',btn('Listen again','replay()'),btn('Return home','jump(1)','link'))+'<div class="echo">'+voiceBars(35)+'</div>'
+
  case 16:return steps('Meet<br>your xun.','Choose a device in the hidden menu.',btn('Device settings','panel(1)'))+'<div class="pairicon">'+brand+'</div>'
  case 17:return steps('A little<br>privacy.','This demo uses sample dialogue. Your microphone stays off.',btn('Continue with voice','begin(false)'),btn('Just breathe','begin(true)','link'))+veil()
  case 18:return steps('Background<br>sound.','You’ll still hear the voice cues.',btn('Done','soundDone()'))+'<div class="sounds">'+label.map((l,j)=>btn(l+(amb===modes[j]?yes:''),'choose('+j+')','row '+(amb===modes[j]?'chosen':''))).join('')+'</div>'
@@ -68,6 +68,11 @@ function draw(){
  base=s
  $('main').className=design+' s'+classes[s]+' n'+s+(training?' b':'')+(wire?' wire':'')
  $('#screen').classList.toggle('free',free(s))
+ if(s===15){
+  wind.stop()
+  $('#ui').innerHTML='<session-review></session-review>'
+  return
+ }
  if(!wire&&plates[s]!==lastBg){lastBg=plates[s];$('#art').style.backgroundImage='url("'+files[design+lastBg]+'")'}
  $('#ui').innerHTML='<div class="os">'+cap+'</div><div class="nav"><div class="brand">'+brand+''+(zh?'听息':'Breathe by Ear')+'</div></div>'+layout(s)+'<div class="home"></div>'
  if(training)wind.start();else wind.stop()

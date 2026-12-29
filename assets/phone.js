@@ -2,8 +2,8 @@ const tools=$('#tools')
 let live=false,connected=false,changed=0,previous=null,disconnectAt=0
 let mirror=localStorage.mirror==='1',waveform=localStorage.waveform==='1',tapSkip=localStorage.tapSkip!=='0'
 const addr=()=>localStorage.address||'192.168.4.1'
-const labels=['Home','Hold','Question','Listen','Follow up','Answer','Reflect','Position','Inhale','Exhale','Settle','Lift','Playback','Rest','Replay','Device','Privacy','Sound','Silence','Thinking','Pause','Reconnect','No signal','Quiet end']
-const cn='首页 捧稳 发问 倾听 追问 补充 回应 吹口 吸气 轻吹 收尾 贴耳 回听 静息 重听 设备 隐私 环境声 沉默 停顿 暂停 重连 无信号 安静结束'.split(' ')
+const labels=['Home','Hold','Question','Listen','Follow up','Answer','Reflect','Position','Inhale','Exhale','Settle','Lift','Playback','Rest','Summary','Device','Privacy','Sound','Silence','Thinking','Pause','Reconnect','No signal','Quiet end']
+const cn='首页 捧稳 发问 倾听 追问 补充 回应 吹口 吸气 轻吹 收尾 贴耳 回听 静息 练后回顾 设备 隐私 环境声 沉默 停顿 暂停 重连 无信号 安静结束'.split(' ')
 const report=s=>{if($('#status'))$('#status').textContent=s}
 function language(){stop();localStorage.lang=zh?'en':'zh';location.reload()}
 function theme(k){if(k!==design){stop();localStorage.look=k;location.reload()}}
@@ -18,6 +18,7 @@ function changeTime(n,d){
  durations[n]=value;localStorage[n===9?'inhale':'exhale']=value;$('#s'+n).textContent=value+'s'
 }
 function panel(tab=0){
+ $('session-review')?.pause()
  cancel();if(!tools.open)tools.showModal()
  tools.innerHTML='<button id="close" onclick="tools.close()">×</button><h2>调试 · Rehearsal</h2><p>Breathe by Ear　'+(window.Host?.version()||'preview')+'</p>'+
  '<section class="tabbar">'+['演示|Demo','联动|Device','设置|Settings'].map((s,i)=>option(bi(...s.split('|')),'panel('+i+')',i===tab)).join('')+'</section>'+
@@ -183,6 +184,7 @@ document.addEventListener('contextmenu',e=>{if(!tools.open)e.preventDefault()})
 function backPressed(){if(tools.open)tools.close();else if(id===1)window.Host?.leave();else if(id===18)soundDone();else jump(1)}
 let resumeAmbience=false
 function leaveScreen(){
+ $('session-review')?.pause()
  cancel()
  resumeAmbience=(id===1||id===18)&&!!bg&&!bg.paused
  if(auto||id===18)jump(1)

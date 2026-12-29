@@ -31,7 +31,6 @@ function clearScene(){
  run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);cue(null)
 }
 function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();disconnect()}
-function replay(){stop();auto=true;show(12)}
 function jump(n){
  stop();quiet=false;completed=(n>=11&&n<=15)?3:0;round=1;restore=9;finishSoon=false
  show(n,true)
