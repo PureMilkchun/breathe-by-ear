@@ -315,7 +315,7 @@ function draw(){
  sendPhase(out,dt,breath.span,power)
  if(!out&&dt>=breath.span&&id===9){
  $('.type h1').textContent=zh?'轻轻吹气。':'Blow gently.'
- if(!prompted&&voice&&!demo){speech?.pause();speech=audio('out'+round);startClip(speech)}
+ if(!prompted)promptForBlow()
  prompted=true
  }
  const progress=out?.4+.6*clamp(dt/OUT_TIME):.4*clamp(dt/breath.span)
@@ -333,19 +333,47 @@ function tick(){
  update();draw();frame=requestAnimationFrame(tick)
 }
 function stop(){cancelAnimationFrame(frame)}
+// Compile and draw once offscreen before the first cue. Some mobile drivers
+// defer program compilation until the very first draw. A fence waits for that
+// work without making the WebView synchronously read pixels on every frame.
+function prepare(){
+ if(loading)return loading
+ loading=(async()=>{
+  try{
+   fg=new Print($('canvas'))
+   await fg.pick(1,design,epoch)
+   breath.sample(0)
+   fg.draw(0,0,0,4,0)
+   const g=fg.g
+   const fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0)
+   g.flush()
+   if(fence){
+    const deadline=performance.now()+9000
+    try{
+     while(true){
+      const state=g.clientWaitSync(fence,0,0)
+      if(state===g.CONDITION_SATISFIED||state===g.ALREADY_SIGNALED)break
+      if(state===g.WAIT_FAILED||performance.now()>=deadline)throw Error('Scene warmup unavailable')
+      await new Promise(done=>setTimeout(done,36))
+     }
+    }finally{g.deleteSync(fence)}
+   }
+   if(g.isContextLost())throw Error('WebGL unavailable')
+   ready=true
+  }catch(e){fail(e)}
+ })()
+ return loading
+}
 function start(){
  stop()
- if(!fg&&!loading&&!failed){
- loading=true
- try{
- fg=new Print($('canvas'))
- fg.pick(1,design,epoch).then(()=>{ready=true;if([9,10].includes(base))start()}).catch(fail)
- }catch(e){fail(e)}
+ if(!ready&&!failed){
+  prepare().then(()=>{if([9,10].includes(id))start()})
+  return
  }
  last=now();draw()
  if(!freeze&&[9,10].includes(id))frame=requestAnimationFrame(tick)
 }
 function fail(e){failed=true;console.warn(String(e).slice(0,110));$('#art').classList.add('fallback')}
-return {reset,turn,start,stop,waiting:()=>prompted,info:()=>[ready,failed,dt,elapsed,fg?.g.getError()]}
+return {prepare,prepared:()=>ready||failed,reset,turn,start,stop,waiting:()=>prompted,info:()=>[ready,failed,dt,elapsed,fg?.g.getError()]}
 
 })();

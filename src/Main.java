@@ -11,7 +11,8 @@ import android.speech.tts.Voice;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
-import org.json.JSONObject;
+import android.net.ConnectivityManager;
+import android.provider.Settings;
 
 public final class Main extends Activity {
  static final String ORIGIN="https://appassets.androidplatform.net/";
@@ -19,9 +20,10 @@ public final class Main extends Activity {
  WebView web;
  TextToSpeech tts;
  volatile boolean chinese=false;
- String pending;
- boolean probeOnly;
- final LightSender light=new LightSender();
+ private boolean foreground,asking;
+ private WifiLan wifi;
+ private LightSender light;
+ private Xun stream;
  final Updater updates=new Updater(this);
  final ScheduledExecutorService sensor=Executors.newSingleThreadScheduledExecutor();
  ScheduledFuture<?> loop;
@@ -33,6 +35,9 @@ public final class Main extends Activity {
  }
  public void onCreate(Bundle state){
   super.onCreate(state);
+  wifi=new WifiLan(getSystemService(ConnectivityManager.class));
+  light=new LightSender(wifi);
+  wifi.start();
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   getWindow().setDecorFitsSystemWindows(false);
   web=new WebView(this);
@@ -71,9 +76,9 @@ public final class Main extends Activity {
  }
  public void onBackPressed(){js("backPressed()");}
  public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
- public void onResume(){super.onResume();web.onResume();js("window.returnToScreen?.()");updates.resume();}
- public void onStop(){light.off();js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
- public void onDestroy(){light.close();cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
+ public void onResume(){super.onResume();foreground=true;web.onResume();js("window.returnToScreen?.()");updates.resume();}
+ public void onStop(){foreground=false;light.off();js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
+ public void onDestroy(){light.close(wifi::stop);cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
  public final class Bridge {
   @JavascriptInterface public String version(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
   @JavascriptInterface public void speak(String message){runOnUiThread(()->{
@@ -82,37 +87,60 @@ public final class Main extends Activity {
   });}
   @JavascriptInterface public boolean canSpeak(){return chinese;}
   @JavascriptInterface public void leave(){runOnUiThread(()->moveTaskToBack(true));}
+  @JavascriptInterface public boolean hasLAN(){return hasAccess();}
   @JavascriptInterface public void enableLAN(){runOnUiThread(()->{
-   if(Build.VERSION.SDK_INT>=37&&checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED)
-    requestPermissions(new String[]{LAN},18);
+   if(!foreground||asking)return;
+   if(hasAccess()){js("lanReady()");return;}
+   asking=true;
+   requestPermissions(new String[]{LAN},18);
+  });}
+  @JavascriptInterface public void settings(boolean permissions){runOnUiThread(()->{
+   if(!foreground)return;
+   Intent i=permissions ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+     android.net.Uri.fromParts("package",getPackageName(),null)) : new Intent(Settings.ACTION_WIFI_SETTINGS);
+   try{startActivity(i);}catch(ActivityNotFoundException e){js("settingsUnavailable()");}
   });}
   @JavascriptInterface public void phase(String ip,int mode,int round,int length,int elapsed,int level){
-   if(Build.VERSION.SDK_INT<37||checkSelfPermission(LAN)==PackageManager.PERMISSION_GRANTED)
-    light.emit(ip,mode,round,length,elapsed,level);
+   if(hasAccess())runOnUiThread(()->{
+    if(foreground&&!isDestroyed())light.emit(ip,mode,round,length,elapsed,level);
+   });
   }
-  @JavascriptInterface public void probe(String ip){runOnUiThread(()->connect(ip,true));}
-  @JavascriptInterface public void watch(String ip){runOnUiThread(()->connect(ip,false));}
+  @JavascriptInterface public String sentState(){return light.status();}
+  @JavascriptInterface public void watch(String ip,int ticket){runOnUiThread(()->connect(ip,ticket));}
   @JavascriptInterface public void update(boolean zh){runOnUiThread(()->updates.check(zh));}
  }
- void cancelWatch(){generation++;if(loop!=null)loop.cancel(false);loop=null;}
- void connect(String ip,boolean once){
-  cancelWatch();pending=null;
-  if(!Xun.allowed(ip))return;
-  if(Build.VERSION.SDK_INT>=37&&checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED){
-   pending=ip;probeOnly=once;requestPermissions(new String[]{LAN},17);return;
-  }
-  int g=generation;Xun stream=new Xun(ip);
-  Runnable r=()->{
-   final String result=stream.next(once);
-   runOnUiThread(()->{if(g==generation)js(result);});
-  };
-  if(once)sensor.execute(r);else loop=sensor.scheduleWithFixedDelay(r,0,100,TimeUnit.MILLISECONDS);
+ private boolean hasAccess(){
+  return Build.VERSION.SDK_INT<37||checkSelfPermission(LAN)==PackageManager.PERMISSION_GRANTED;
+ }
+ void cancelWatch(){
+  generation++;
+  if(loop!=null)loop.cancel(false);
+  if(stream!=null)stream.cancel();
+  loop=null;stream=null;
+ }
+ void connect(String ip,int ticket){
+  cancelWatch();
+  if(!foreground||!Xun.allowed(ip))return;
+  if(!hasAccess()){js("permissionDenied()");return;}
+  int g=generation;
+  final Xun board=stream=new Xun(ip,wifi);
+  // One request at a time. Discard delayed results when the page, sensor
+  // source or address changes, even if a previous connection just recovered.
+  loop=sensor.scheduleWithFixedDelay(()->{
+   long then=SystemClock.elapsedRealtime();
+   String result=board.next();
+   runOnUiThread(()->{
+    if(foreground&&g==generation){
+     long delay=SystemClock.elapsedRealtime()-then;
+     js("boardRead("+ticket+","+result+","+delay+")");
+    }
+   });
+  },0,100,TimeUnit.MILLISECONDS);
  }
  public void onRequestPermissionsResult(int code,String[] p,int[] result){
   super.onRequestPermissionsResult(code,p,result);
-  if(code==18){if(result.length==0||result[0]!=PackageManager.PERMISSION_GRANTED)js("permissionDenied()");return;}
-  if(code!=17||pending==null)return;
-  if(result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)connect(pending,probeOnly);
-  else js("permissionDenied()");
+  if(code!=18)return;
+  asking=false;
+  js(hasAccess()?"lanReady()":"permissionDenied()");
  }
 }

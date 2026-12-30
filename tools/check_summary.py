@@ -44,7 +44,7 @@ def check(browser, apk, theme, lang, quiet):
     assert not errors, errors
     assert page.locator("session-review main").get_attribute("class") == theme
     assert page.locator("session-review h1").inner_text() == ("Your rhythm." if lang=="en" else "你的呼吸节奏")
-    assert ev("!auto && !connected && !emitting && clips.every(c=>c.paused)")
+    assert ev("!auto && !watched && !emitting && clips.every(c=>c.paused)")
     assert ev("""Array.from(document.querySelector('session-review').shadowRoot.querySelectorAll('button,.value,h1,.sheet')).every(el=>
           el.clientWidth+1>=el.scrollWidth && el.getBoundingClientRect().bottom<=innerHeight)""")
     if os.getenv("XUN_SHOTS"):

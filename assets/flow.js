@@ -2,14 +2,17 @@ const seconds=(key,defaultValue)=>Math.max(2,Math.min(30,Number(localStorage[key
 const durations={2:8.7,3:8.5,4:12,5:5.5,6:9,7:16,8:11.5,9:seconds('inhale',8),10:seconds('exhale',12),11:7.2,12:7.7,13:11.3,14:8,19:6,23:10,24:8}
 const sample=k=>new Audio('data:audio/mpeg;base64,'+BEA_SOUNDS[k])
 let speakingTimer,typeFrame,run=0
-function cue(k){
+function promptForBlow(){
+ if(auto&&live&&id===9)cue('out'+round,10)
+}
+function cue(k,scene=id){
  window.Host?.speak("");speech?.pause();speech=null
  if(!k||!auto||wire)return
- if(zh&&k!=='xun'){window.Host?.speak(lines[id]||'');return}
- if(id===10&&durations[10]<6&&round===1)k='out3'
- if(id===9&&durations[9]<3&&round===3)k='in1'
+ if(zh&&k!=='xun'){window.Host?.speak(lines[scene]||'');return}
+ if(scene===10&&durations[10]<6&&round===1)k='out3'
+ if(scene===9&&durations[9]<3&&round===3)k='in1'
  const x=speech=sample(k)
- if((id===9||id===10)&&durations[id]<=2)x.playbackRate=1.13
+ if((scene===9||scene===10)&&durations[scene]<=2)x.playbackRate=1.13
  x.play().catch(()=>{})
  if(k==='xun')x.ontimeupdate=()=>{if(id===13&&$('.track'))$('.track').style.setProperty('--at',(x.currentTime/11.2)*100+'%')}
 }
@@ -28,6 +31,8 @@ function choose(i){amb=modes[i];localStorage.sound=amb;atmosphere();draw()}
 function soundDone(){show(1);atmosphere()}
 function begin(skip){stop(true);quiet=skip;auto=true;completed=0;round=1;finishSoon=false;atmosphere();show(2)}
 function clearScene(){
+ clearTimeout(startNotice)
+ $('#windWait')?.remove()
  run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);cue(null)
 }
 function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();disconnect()}
@@ -74,8 +79,23 @@ function reply(n,key,delay){
   if(guide)speakingTimer=setTimeout(()=>{if(token===run)guide.style.opacity=1},3400)
  },delay)
 }
+let startNotice
 function show(n,direct=false){
  clearScene()
+ if(auto&&[9,10].includes(n)&&!wind.prepared()){
+  // Stay on the hold/position screen. Direct rehearsal jumps can start at
+  // home, where a subtle indicator explains any first-load delay.
+  const token=run
+  if(id===1)startNotice=setTimeout(()=>{
+   if(token!==run||!auto)return
+   const banner=document.createElement('div')
+   banner.id='windWait';banner.setAttribute('role','status')
+   banner.textContent=zh?'正在准备呼吸动画…':'Preparing the breathing scene…'
+   $('#screen').append(banner)
+  },240)
+  wind.prepare().then(()=>{if(token===run&&auto)show(n,direct)})
+  return
+ }
  const prev=id;id=n
  if(n===9){if(prev===10&&!direct)wind.turn(false);else wind.reset(7)}
  if(n===10){if(prev!==9||direct)wind.reset(8);else wind.turn(true)}
@@ -86,8 +106,9 @@ function show(n,direct=false){
  const delay=auto&&(n===5||n===7)?(n===5?1450:1850):0
  draw()
  if(!auto)return
- if(delay)reply(n,key,delay);else cue(key)
+ if(delay)reply(n,key,delay);else if(n!==10||!live)cue(key)
  if(n===4||n===6)typeReply($('.quote'),run)
+ if(n===2||n===8)wind.prepare()
  syncDevice(n)
  if(live&&[9,10,22,23].includes(n))return
  const token=run

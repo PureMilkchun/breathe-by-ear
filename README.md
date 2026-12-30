@@ -20,19 +20,33 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 对话使用样例台词。追问和回应前会有短暂思考动效，随后文字逐字显示，同时开始语音。开启系统减少动态效果时，直接显示完整回复。英文使用预录，中文使用系统离线语音。未接入实时 AI，也不使用手机麦克风。
 
-## 节奏与传感器
+## 手机直连陶埙 · Direct Wi-Fi
 
-- 默认定时演示。吸气 8 秒、轻吹 12 秒，各可独立设置为 2–30 秒，下一段对应动作开始时生效。三轮后进入预录回听。吸气空档为引导，未测量真实吸气。
-- 「联动 Device」中麦克风和灯光可以指定不同地址。需要使用可信局域网和本地网络权限。未启用联动时可完全离线演示。
-- 「显示实测音量」仅在呼吸阶段读取兼容固件的音量历史。手机请求 HTTP GET `/api/live?boot=0&since=0`，以后按返回的 boot、seq 续读。data 元素为时间戳、十分之一 dB 电平与标志位。图形是音量包络，不是气流量。无新数据时隐藏。定时演示中即使有误检、漏检、断线也不改变时序。
-- 「传感实验」只在手动选中后启用，重启回到定时演示。合格帧需 blow.warm 和 blow.masked 同时为 false，连续有效的 blow.active 变化驱动呼气。断开不计完成。试连成功只表明接口存在，不代表灯光已接通。持握、对话及回听仍为预设。
-- 所有声音与动作都是演示用途，不给出诊断或疗效评价。
+1. 先用有互联网的网络装好更新。板子需要支持热点、`/api/live` 和 XUN1 的固件（装机版 02.5）。仅提供串口的 02.4 不支持直连。
+2. 手机加入陶埙热点 `Lull-0617`，系统提示没有互联网时选保持连接。此热点限一部手机。密码由设备提供，仓库和安装包不含凭据。
+3. 长按 App 顶部标志约 1.2 秒，切到「联动 Device」。点「试连 Test link」并允许访问本地网络。两个地址默认均为 `192.168.4.1`。用过电脑中转时，展开「连接与地址」，点「直连默认值」。
+4. 看到「数据连通」后观察麦克风电平和左右手状态。点「试灯 4 秒」，观察两条灯带是否先渐亮再渐暗。若电脑正在手动调光或已锁定灯带，先在装机测试台点「交还手机」。
+5. 拍摄建议用「定时演示」，开启「同步灯光」，关闭点按跳过。勾选「呼吸页显示音量」可额外显示板子的音量波形。关闭调试窗口后从首页开始，或在「演示 Demo」选「呼吸」直接播放。整个练习不用操作手机。
 
-## 可选灯光接收端
+For a board running the hotspot firmware, join its Wi-Fi even without internet. Hold the logo for 1.2 seconds and open **Device**. Tap **Test link**, allow local network access, then **Test light** and observe the physical LEDs. Enable **Mirror light** for a session. The default **Timed demo** works with or without a board. Install updates while connected to the internet.
 
-默认关闭。「同步灯光」向指定私有 IPv4 地址的 UDP 47831 端口发送当前动画帧。没有配对或回执，请以接收程序实际输出为准。当前支持两条集成路径。
+### 演示与实测的边界
 
-1. 开发板固件接收 XUN1 帧。ASCII 空格分隔，依次为 XUN1、会话编号、递增序号、阶段、轮次、阶段时长毫秒、已过毫秒、归一化亮度 0–1000。阶段 1 吸气、2 吹气、0 停止。亮度取自当前薄纱的运动参数。接收端需处理乱序，限制亮度，并在连续 800 毫秒无新帧时熄灭。早期只读固件不会自动支持这一协议。
+- **定时演示**采用三轮引导。默认吸气 8 秒、吹气 12 秒，二者各可在 2–30 秒间独立调整，下一段生效。灯光帧使用薄纱动画的进度和亮度。麦克风误检、漏检或断线都不改变练习节奏。
+- **传感实验**仅本次运行有效。吹口引导结束后先安静片刻，再吹气。App 先等稳定的安静状态，再接受新的吹气。空档显示引导吸气，设备没有测量吸气。屏蔽、预热、信号丢失或板子重启期间不把半口气计入完成轮数。恢复后重新等一口有效吹气。实验时可以按系统返回键退出。
+- **试连**只确认手机读取了传感接口。读数包括麦克风数字电平（dBFS）、吹气判断、左右手脉搏状态。只有对应侧在线且报告稳定并返回估算值时才显示 bpm。无新数据时旧值消退。退后台会停止读数，下一次练习需重新开始。
+- **试灯**独立发出四秒指令，关闭面板会提前停发。UDP 没有接收回执。「已发灯光指令」只表示手机已发送，请核对实物或查看接收端。切到其他应用、退出或结束练习会发停止指令。断网时的熄灭保护由固件负责。
+- 脉搏、音量不改变示例总结或回听音色。捧握、对话及贴耳回听仍采用演示脚本。App 不获取原始录音，不持久化传感器时序，不做诊断或疗效评估。
+
+### 接口和排查
+
+- 所有联动均需主动开启。仅使用选定设备所在子网的 Wi-Fi 路由。即使系统把移动数据作为默认网络，联动也不会绕到蜂窝网络。更新服务另行使用系统默认网络。
+- HTTP 读取 `/api/live?boot=0&since=0`，随后用返回的 `boot` 和 `seq` 续读。每次最多处理最后 32 帧 `[毫秒, 十分之一 dBFS, flags]`。标志位 0、1、2 依次代表无变化、接近满幅、吹气。传感实验使用 `blow.active` 并排除 `warm`、`masked` 和无信号帧。`heart.left` 和 `heart.right` 含 `online`、`state` 和可空的 `bpm`，状态 0–4 分别为等待、采集、信号不稳、节律稳定、饱和。
+- 若提示加入 Wi-Fi，检查手机是否切走热点。若未响应，核对板子固件和地址。之前拒绝本地网络权限时，可在联动页打开应用权限。连接正常但灯不亮时，核对灯光 IP、同步开关与 USB 控制权。
+
+## 灯光接收端
+
+1. 直连固件接收发往指定私有 IPv4 地址 UDP 47831 端口的 ASCII 帧 `XUN1 session seq mode round durationMs elapsedMs level`。阶段 1、2 分别对应吸气、吹气，轮次为 1–3，时长和进度单位为毫秒，亮度为 0–1000。停止使用 `XUN1 session seq 0 0 0 0 0`。接收端拒收乱序帧，限制实物亮度，连续 800 毫秒无新帧时熄灭。
 2. 现有 USB 灯带测试台可使用 tools/receiver.py 中转。电脑和手机在同一可信局域网，手机端的灯光接收 IP 填电脑 IPv4。电脑端绑定此 IP 并仅接受指定手机的包。下列地址仅为示例，请替换为实际地址。默认命令只打印，不操作硬件。
 
 ```
@@ -51,6 +65,10 @@ python tools/receiver.py --bind 192.168.1.10 --phone 192.168.1.20
 Use JDK 21, Python 3.10+, Android platform 37 and build tools 37.0.0. Set JAVA_HOME, ANDROID_HOME and XUN_SIGNING_DIR. Keep the signing folder outside this checkout. Optional XUN_PLATFORM and XUN_BUILD_TOOLS select the directories containing android.jar and aapt2. Use a current Android System WebView.
 
 For a new independent signing identity only, run `python build.py --init-key`. Keep both files private. Future builds use `python build.py`. The outputs are build/BreatheByEar.apk and build/update.json. For production of a new demo release, bump both manifest versions, commit the source and run `python publish.py` from the main branch with the project maintainer's authenticated GitHub CLI. Forks must change the application ID, provider authority and updater repository before redistribution.
+
+## Checks
+
+After building, run `python tools/check_device.py`, `python tools/check_summary.py` and `python tools/check_ambience.py` with Playwright Chromium. They simulate the Android bridge and verify both languages and scenes. `tools/LinkCheck.java` is an optional JDK loopback test. Compile it together with `src/BoardRoute.java`, `src/Xun.java` and `src/LightSender.java` against an org.json JAR, then run `io.github.puremilkchun.breathe.LinkCheck`. No physical device is needed. Check actual light response and contact quality separately on the assembled hardware.
 
 ## Credits
 
