@@ -82,11 +82,29 @@ button:active{transform:scale(.964)}button:focus-visible{outline:3px solid #b467
   const motion=matchMedia('(prefers-reduced-motion:reduce)'),lotus=design==='E'
   const ctx=$('#silk').getContext('2d')
   const audio=sample('xun')
+  audio.volume=tune.xunOn?tune.replay/100:0
+  const count=tune.displayCount,seconds=tune.displayTime
+  const rate=+(count*60/seconds).toFixed(1)
+  const stats=root.querySelectorAll('.value')
+  stats[0].firstChild.nodeValue=String(count)
+  stats[1].textContent=clockText(seconds)
+  stats[2].firstChild.nodeValue=String(tune.hrvFirst)
+  stats[2].childNodes[2].nodeValue=String(tune.hrvLast)
+  if(count>99||rate>=10)stats[0].style.fontSize='26px'
+  if(zh&&rate>99){stats[0].style.fontSize='24px';stats[0].style.gap='5px'}
+  if(rate>999)stats[0].querySelector('.unit').style.fontSize='11px'
+  const chart=$('.graph')
+  if(tune.hrvLast<tune.hrvFirst)chart.style.transform='scaleY(-1)'
+  if(tune.hrvLast===tune.hrvFirst){
+   $('#trace').setAttribute('d','M0 23 Q12 20 24 23 T48 23 T72 23 T96 23 L106 23')
+   chart.querySelector('circle').setAttribute('cy','23')
+  }
+  if(!tune.showBrand||tune.showMonitor)root.querySelector('.brand')?.style.setProperty('visibility','hidden')
   const events=new AbortController()
   const epoch=performance.now()
   let raf=0,failed=false,lastFrame=-Infinity
-  const en={brand:'Breathe by Ear',title:'Your rhythm.',copy:'You made time for yourself today.',breaths:'Breaths',rate:'6 / min',time:'Duration',hrv:'Heart rate variability',listen:'Last 3 breaths',pause:'Pause',resume:'Resume',done:'Done',demo:'Sample data',preview:'Replay the last three breaths',error:'Try again'}
-  const chinese={brand:'听息',title:'你的呼吸节奏',copy:'今天，你为自己留了三分钟。',breaths:'呼吸次数',rate:'次 · 6 次/分',time:'练习时长',hrv:'心率变异性',listen:'最后三次呼吸',pause:'暂停',resume:'继续聆听',done:'完成',demo:'示例数据',preview:'回听最后三次呼吸',error:'再试一次'}
+  const en={brand:'Breathe by Ear',title:'Your rhythm.',copy:'You made time for yourself today.',breaths:'Breaths',rate:rate+' / min',time:'Duration',hrv:'Heart rate variability',listen:'Last 3 breaths',pause:'Pause',resume:'Resume',done:'Done',demo:'Sample data',preview:'Replay the last three breaths',error:'Try again'}
+  const chinese={brand:'听息',title:'你的呼吸节奏',copy:seconds===180?'今天，你为自己留了三分钟。':'今天，你给自己留了一点时间。',breaths:'呼吸次数',rate:'次 · '+rate+' 次/分',time:'练习时长',hrv:'心率变异性',listen:'最后三次呼吸',pause:'暂停',resume:'继续聆听',done:'完成',demo:'示例数据',preview:'回听最后三次呼吸',error:'再试一次'}
   function update(){
    let playing=!audio.paused, partial=audio.currentTime>0&&!audio.ended
    $('#symbol').setAttribute('d',playing?'M4 3H8V17H4ZM12 3H16V17H12Z':'M5 3Q5 1 7 2L18 9Q19.4 10 18 11L7 18Q5 19 5 17Z')

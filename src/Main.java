@@ -82,6 +82,15 @@ public final class Main extends Activity {
    if(tts==null||!chinese)return;
    if(message==null||message.isEmpty())tts.stop();else if(message.length()<200)tts.speak(message,TextToSpeech.QUEUE_FLUSH,null,"guide");
   });}
+  @JavascriptInterface public void voice(String message,int volume,int speed){runOnUiThread(()->{
+   if(tts==null||!chinese||!foreground)return;
+   if(message==null||message.isEmpty()||volume<=0){tts.stop();return;}
+   if(message.length()>=200)return;
+   tts.setSpeechRate(.88f*Math.min(150,Math.max(60,speed))/100f);
+   Bundle p=new Bundle();
+   p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(100,volume)/100f);
+   tts.speak(message,TextToSpeech.QUEUE_FLUSH,p,"guide");
+  });}
   @JavascriptInterface public boolean canSpeak(){return chinese;}
   @JavascriptInterface public void leave(){runOnUiThread(()->moveTaskToBack(true));}
   @JavascriptInterface public boolean hasBluetooth(){return hasAccess();}
@@ -107,6 +116,9 @@ public final class Main extends Activity {
    if(!hasAccess()){js("permissionDenied()");return;}
    board.start(ticket);
   });}
+  @JavascriptInterface public void answerUpdate(String version,boolean accept){
+   runOnUiThread(()->{if(foreground&&!isDestroyed()&&!isFinishing())updates.answer(version,accept);});
+  }
   @JavascriptInterface public void update(boolean zh){runOnUiThread(()->updates.check(zh));}
  }
  private boolean hasAccess(){

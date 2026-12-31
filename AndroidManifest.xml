@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.puremilkchun.breathe" android:versionCode="6" android:versionName="1.4.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.puremilkchun.breathe" android:versionCode="7" android:versionName="1.5.0">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="37"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
@@ -10,7 +10,7 @@
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
  <application android:label="@string/app_name" android:allowBackup="false" android:usesCleartextTraffic="false" android:icon="@drawable/mark" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:hardwareAccelerated="true">
-  <activity android:name=".Main" android:exported="true" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan">
+  <activity android:name=".Main" android:exported="true" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
   <provider android:name=".Installer" android:authorities="io.github.puremilkchun.breathe.update" android:exported="false" android:grantUriPermissions="true"/>

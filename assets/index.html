@@ -1,9 +1,10 @@
 <!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' data:; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'">
 <title>Breathe by Ear</title>
-<link rel="stylesheet" href="art.css"><link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="rehearsal.css"></head>
+<link rel="stylesheet" href="art.css"><link rel="stylesheet" href="phone.css"><link rel="stylesheet" href="rehearsal.css"><link rel="stylesheet" href="console.css"></head>
 <body class="pure"><div id="screen"><main><div id="art"></div><canvas></canvas><div id="ui" aria-live="polite"></div></main></div>
-<dialog id="tools"></dialog>
-<script src="settings.js"></script><script src="media/samples.js"></script><script src="silk.js"></script>
-<script src="ui.js"></script><script src="flow.js"></script><script src="review.js"></script><script src="device.js"></script><script src="phone.js"></script></body></html>
+<button id="watchBar" type="button" hidden onclick="panel()" aria-label="打开调试台 · Open controls"></button>
+<div id="tools" hidden role="region" aria-label="调试台 · Controls" lang="zh-CN"></div>
+<script src="settings.js"></script><script src="tuning.js"></script><script src="media/samples.js"></script><script src="silk.js"></script>
+<script src="ui.js"></script><script src="flow.js"></script><script src="review.js"></script><script src="device.js"></script><script src="console.js"></script><script src="phone.js"></script></body></html>

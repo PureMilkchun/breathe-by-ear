@@ -25,7 +25,7 @@ const more=svg(20,20,'<path d="M7 5l5 5-5 5"/>')
 const yes=svg(22,22,'<path d="M3 10l5 5L19 5"/>')
 const audioIcon=svg(22,22,'<path d="M2 10v2m4-6v10m5-13v16m5-13v10m4-6v2"/>')
 const smallstep=(n,k)=>'<div class="guide">'+(k||'')+'<span>'+n+'</span></div>'
-const label=zh?['关闭','雨声','海浪']:['Off','Rain','Ocean'],modes=['none','rain','ocean']
+let label=zh?['关闭','雨声','海浪']:['Off','Rain','Ocean'],modes=['none','rain','ocean']
 const steps=(s,t,a,b)=>step(s,t)+'<div class="bottom">'+a+(b||'')+'</div>'
 const drops='<div class="ripples"><i></i><i></i><i></i></div>'
 const line=(s)=>'<div class="transcript"><div class="quote">'+s+'</div>'+voiceBars()+'</div>'
@@ -41,7 +41,7 @@ function english(n){
  case 6:return step('I’m listening.')+line('“Just the first line. I keep changing it.”')
  case 7:return step('That first line<br>can wait.','Let’s take a few breaths together.')+veil()
  case 8:return step('Find the<br>opening.','Breathe in away from the xun.<br>Blow gently into the opening.')+hand(1)
- case 9:case 10:return '<div class="type"><div class="cycle">'+icon+pad(round)+' <i>/ 03</i></div><h1>'+(n===9?'Breathe in.':'Blow gently.')+'</h1></div>'
+ case 9:case 10:return '<div class="type"><div class="cycle">'+icon+pad(round)+' <i>/ '+pad(tune.rounds)+'</i></div>'+(tune.showClock?'<span class="remaining"></span>':'')+'<h1>'+(n===9?'Breathe in.':'Blow gently.')+'</h1></div>'
  case 11:return step('At your<br>own pace.','Lower your hands when you’re ready.')+drops
  case 12:return step('Hold it to<br>your ear.','Listen for the sound of each breath.')+hand(2)
  case 13:return step('Your breath,<br>in sound.')+'<div class="track">'+voiceBars(53)+'</div>'
@@ -49,7 +49,7 @@ function english(n){
 
  case 16:return steps('Meet<br>your xun.','Choose a device in the hidden menu.',btn('Device settings','panel(1)'))+'<div class="pairicon">'+brand+'</div>'
  case 17:return steps('A little<br>privacy.','This demo uses sample dialogue. Your microphone stays off.',btn('Continue with voice','begin(false)'),btn('Just breathe','begin(true)','link'))+veil()
- case 18:return steps('Background<br>sound.','You’ll still hear the voice cues.',btn('Done','soundDone()'))+'<div class="sounds">'+label.map((l,j)=>btn(l+(amb===modes[j]?yes:''),'choose('+j+')','row '+(amb===modes[j]?'chosen':''))).join('')+'</div>'
+ case 18:return steps('Background<br>sound.',tune.voiceOn&&tune.narration?'You’ll still hear the voice cues.':'Voice cues are off.',btn('Done','soundDone()'))+'<div class="sounds">'+label.map((l,j)=>btn(l+(amb===modes[j]?yes:''),'choose('+j+')','row '+(amb===modes[j]?'chosen':''))).join('')+'</div>'
  case 19:return step('No rush.','We can start with a breath.')+veil()
  case 20:return step('Take your<br>time.')+line('“I’m home, but I’m still…”')
  case 21:return step('Take a<br>moment.','Hold the xun again when you’re ready.')+smallstep('Paused',dot)
@@ -75,6 +75,8 @@ function draw(){
  }
  if(!wire&&plates[s]!==lastBg){lastBg=plates[s];$('#art').style.backgroundImage='url("'+files[design+lastBg]+'")'}
  $('#ui').innerHTML='<div class="os">'+cap+'</div><div class="nav"><div class="brand">'+brand+''+(zh?'听息':'Breathe by Ear')+'</div></div>'+layout(s)+'<div class="home"></div>'
+ const answer=customLine(s)
+ if(answer&&$('#ui .quote'))$('#ui .quote').textContent='“'+answer+'”'
  if(training)wind.start();else wind.stop()
  if(!freeze&&!training&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('#ui').animate([{opacity:.35,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:480,easing:'ease-out'})
 }

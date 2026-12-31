@@ -1,6 +1,5 @@
 package io.github.puremilkchun.breathe;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.*;
 import android.net.Uri;
@@ -46,40 +45,44 @@ final class Updater {
  }
  void check(boolean chinese){
   if(busy){notice(t("Please wait…","请稍候…"));return;}
-  zh=chinese;busy=true;
+  zh=chinese;busy=true;latest=null;
   new Thread(()->{
    try{
     JSONObject info=new JSONObject(new String(fetch(BASE+"latest/download/update.json",null,8192),"UTF-8"));
     String version=info.getString("version");
     long code=info.getLong("code");
     if(!version.matches("[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}")||code<1)throw new IOException();
-    long current=a.getPackageManager().getPackageInfo(a.getPackageName(),0).getLongVersionCode();
+    PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0);
     ui(()->{
      busy=false;
-     if(code<=current){notice(t("Up to date ","已是最新版本")+version);return;}
+     if(code<=installed.getLongVersionCode()){notice(t("Up to date ","已是最新版本")+installed.versionName);return;}
      latest=info;
-     notice("v"+version);
-     new AlertDialog.Builder(a).setTitle(t("Update to ","更新到")+version)
-      .setMessage(t("Download from GitHub and open the system installer?","从 GitHub 下载并打开系统安装器？"))
-      .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->download()).show();
+     a.js("updateReady("+JSONObject.quote(version)+")");
     });
    }catch(Exception e){fail();}
   }).start();
  }
- void download(){
+ // Offer a version first. The WebView cannot specify an address or an APK.
+ void answer(String version,boolean accept){
+  if(busy||latest==null||!latest.optString("version").equals(version))return;
+  JSONObject approved=latest;
+  latest=null;
+  if(accept)download(approved);
+ }
+ private void download(JSONObject approved){
   busy=true;notice(t("Downloading and verifying…","正在下载并验证…"));
   new Thread(()->{
    File apk=Installer.file(a);
    try{
-    byte[] sha=fetch(BASE+"download/v"+latest.getString("version")+"/BreatheByEar.apk",apk,64000000);
+    byte[] sha=fetch(BASE+"download/v"+approved.getString("version")+"/BreatheByEar.apk",apk,64000000);
     StringBuilder hex=new StringBuilder();
     for(byte b:sha)hex.append(String.format(Locale.ROOT,"%02x",b&255));
-    if(!hex.toString().equals(latest.getString("sha256")))throw new IOException();
+    if(!hex.toString().equals(approved.getString("sha256")))throw new IOException();
     PackageManager pm=a.getPackageManager();
     PackageInfo self=pm.getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
     PackageInfo pkg=pm.getPackageArchiveInfo(apk.getPath(),PackageManager.GET_SIGNING_CERTIFICATES);
     if(pkg==null||!self.packageName.equals(pkg.packageName)||pkg.getLongVersionCode()<=self.getLongVersionCode()
-     ||pkg.getLongVersionCode()!=latest.getLong("code")||!pkg.versionName.equals(latest.getString("version"))
+     ||pkg.getLongVersionCode()!=approved.getLong("code")||!pkg.versionName.equals(approved.getString("version"))
      ||!Arrays.equals(self.signingInfo.getApkContentsSigners(),pkg.signingInfo.getApkContentsSigners()))throw new IOException();
     ui(()->{busy=false;install();});
    }catch(Exception e){apk.delete();fail();}

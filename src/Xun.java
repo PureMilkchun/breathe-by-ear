@@ -30,7 +30,7 @@ final class Xun {
   static int hand(byte state){return state>=0&&state<=4?state:-1;}
   // This is built exclusively from local numeric and boolean primitives.
   String json(){
-   return "{\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
+   return "{\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
     +",\"active\":"+((flags&4)!=0)+",\"warm\":"+((flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
     +",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }

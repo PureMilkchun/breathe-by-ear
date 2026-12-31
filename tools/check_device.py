@@ -10,7 +10,7 @@ bridge = """
 window.calls=[],window.watches=[],window.permitted=false,window.grants=0,window.settings=[]
 window.msg='waiting',window.f={},window.seq=0,window.ageMs=0,window.dropped=false
 window.Host={
- version:()=>'1.4.0',speak(){},canSpeak:()=>true,hasBluetooth:()=>permitted,enableBluetooth(){grants++},
+ version:()=>'1.5.0',speak(){},canSpeak:()=>true,hasBluetooth:()=>permitted,enableBluetooth(){grants++},
  watch:(yes,key)=>watches.push([yes,key]),settings:p=>settings.push(p),
  phase:(...args)=>calls.push([...args,performance.now()]),
  readBoard(key){
@@ -54,7 +54,7 @@ def check(page, apk, width, lang, theme, thorough):
     ev("permissionDenied()")
     ok("!live&&!watched&&!$('#ble-settings').hidden")
     tap('#ble-settings')
-    tap('.dev-actions button:last-child')
+    tap('#testLED + button')
     ok('settings.join()=== "true,false"')
     ev("toggleLink();panel(0);permitted=true;bluetoothReady()")
     ok("!watched&&!watches.length")
@@ -77,6 +77,10 @@ def check(page, apk, width, lang, theme, thorough):
     ok("!$('#left').textContent.includes('bpm')&&$('#right').textContent.includes('Waiting')")
     ev("feed({},'stale')")
     ok("!snapshot&&!levels.length&&$('#left').textContent==='—'&&$('#testLED').disabled")
+    ev("feed();setMirror(false)")
+    ok("!$('#syncWarning').hidden&&!mirror&&!$('#testLED').disabled")
+    tap("#syncWarning")
+    ok("$('#syncWarning').hidden&&mirror")
     ev("feed();testLED()")
     wait("calls.length>=3")
     ev("panel(0)")
@@ -97,9 +101,9 @@ def check(page, apk, width, lang, theme, thorough):
     wait("!testing",timeout=6000)
     ok("calls.length>20&&calls.at(-1)[1]===0&&calls.at(-1)[2]===0&&calls.every(p=>p[2]>=0&&p[2]<=1000)&&Math.max(...calls.map(p=>p[2]))>980")
     ok("calls.findIndex(p=>p[1]===2)>0&&calls.slice(0,-1).every(p=>p[1]===1||p[1]===2)")
-    ev("panel(0);changeTime(9,-100);changeTime(10,100)")
-    ok("durations[9]===2&&durations[10]===30")
-    ev("changeTime(10,-28);panel(1);setMirror(true);setWave(true);calls=[];startAt(9)")
+    ev("panel(0);alter('t9',-100);alter('t10',140)")
+    ok("durations[9]===1&&durations[10]===120")
+    ev("alter('t9',2);alter('t10',2);panel(1);setMirror(true);setWave(true);calls=[];startAt(9)")
     wait("id===9&&auto",timeout=25000)
     ev("feed({active:true,flags:4})")
     wait("calls.some(x=>x[1]===1)",timeout=1850,polling=45)

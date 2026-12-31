@@ -1,48 +1,80 @@
-const seconds=(key,defaultValue)=>Math.max(2,Math.min(30,Number(localStorage[key])||defaultValue))
-const durations={2:8.7,3:8.5,4:12,5:5.5,6:9,7:16,8:11.5,9:seconds('inhale',8),10:seconds('exhale',12),11:7.2,12:7.7,13:11.3,14:8,19:6,23:10,24:8}
 const sample=k=>new Audio('data:audio/mpeg;base64,'+BEA_SOUNDS[k])
-let speakingTimer,typeFrame,run=0
+let speakingTimer,typeFrame,run=0,stageStart=0,stageLength=0,preparing=0,loopMode='flow'
+let startNotice,holdMark=null,sceneOffset=0
+const voiceIds={2:'hold',3:'ask',5:'again',7:'reply',8:'aim',11:'rest',12:'ear',13:'xun'}
+function cueId(n,r=round){
+ if(!isTraining(n))return voiceIds[n]
+ // The third recording says “one more”. Keep it for a real final round.
+ const finalRound=r===tune.rounds&&r>1&&loopMode==='flow'
+ const take=finalRound?3:1+(r-1)%2
+ if(n===10&&durations[10]<6&&take===1)return 'out3'
+ if(n===9&&durations[9]<3&&take===3)return 'in1'
+ return (n===9?'in':'out')+take
+}
 function promptForBlow(){
- if(auto&&live&&id===9)cue('out'+round,10)
+ if(auto&&(live||manual)&&!tools.open&&id===9)cue(cueId(10),10)
 }
-function cue(k,scene=id){
- window.Host?.speak("");speech?.pause();speech=null
- if(!k||!auto||wire)return
- if(zh&&k!=='xun'){window.Host?.speak(lines[scene]||'');return}
- if(scene===10&&durations[10]<6&&round===1)k='out3'
- if(scene===9&&durations[9]<3&&round===3)k='in1'
+function silentSpeech(){
+ window.Host?.speak('');speech?.pause();speech=null
+}
+function saySystem(scene){
+ const text=lines[scene]||''
+ if(window.Host?.voice)window.Host.voice(text,tune.narration,tune.speed)
+ else window.Host?.speak(text)
+}
+function setAudio(x,role,scene){
+ x.volume=(role==='xun'?tune.xunOn?tune.replay:0:tune.voiceOn?tune.narration:0)/100
+ if(role!=='xun')x.playbackRate=tune.speed/100*(isTraining(scene)&&durations[scene]<=2?1.13:1)
+}
+function cue(k,scene=id,elapsed=0){
+ silentSpeech()
+ if(!k||!auto||wire||tools.open)return
+ if(k!=='xun'&&(!tune.voiceOn||!tune.narration))return
+ if(useChinese()&&k!=='xun'){
+  if(elapsed<.24)saySystem(scene)
+  return
+ }
  const x=speech=sample(k)
- if((scene===9||scene===10)&&durations[scene]<=2)x.playbackRate=1.13
+ setAudio(x,k,scene)
+ if(elapsed>0)x.currentTime=elapsed*x.playbackRate
+ if(k==='xun')x.ontimeupdate=()=>{if(id===13&&$('.track'))$('.track').style.setProperty('--at',Math.min(100,x.currentTime/11.2*100)+'%')}
  x.play().catch(()=>{})
- if(k==='xun')x.ontimeupdate=()=>{if(id===13&&$('.track'))$('.track').style.setProperty('--at',(x.currentTime/11.2)*100+'%')}
 }
-// One continuous loop from preview through home and the exercise.
 let playingSound='none'
 function atmosphere(){
+ if(tools.open)return
  if(amb==='none'||wire||playingSound!==amb){
   bg?.pause();bg=null;playingSound='none'
  }
  if(amb==='none'||wire)return
  if(!bg){bg=sample(amb);bg.loop=true;playingSound=amb}
- bg.volume=.16
- if(bg.paused)bg.play().catch(e=>{if(e.name!=='AbortError')console.warn('Ambience:',e.name)})
+ bg.volume=tune.ambient/100*(id===11?.21875:1)
+ if(bg.paused)bg.play().catch(()=>{})
 }
 function choose(i){amb=modes[i];localStorage.sound=amb;atmosphere();draw()}
 function soundDone(){show(1);atmosphere()}
-function begin(skip){stop(true);quiet=skip;auto=true;completed=0;round=1;finishSoon=false;atmosphere();show(2)}
+function begin(skip){
+ stop(true);quiet=skip;auto=true;completed=0;round=1;finishSoon=false
+ loopMode='flow';atmosphere();show(2)
+}
 function clearScene(){
- clearTimeout(startNotice)
+ clearTimeout(startNotice);preparing=0
  $('#windWait')?.remove()
- run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);cue(null)
+ run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);silentSpeech()
 }
-function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();endSceneLink()}
-function jump(n){
- stop();quiet=false;completed=(n>=11&&n<=15)?3:0;round=1;restore=9;finishSoon=false
- show(n,true)
+function stop(keepSound=false){
+ auto=false;clearScene();wind.stop()
+ if(!keepSound)bg?.pause()
+ endSceneLink();dropFinger();holdMark=null
 }
-// Preserve the final text layout, including intentional line breaks, as the ink appears.
-function typeReply(type,token){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+function jump(n,at=null,r=1){
+ stop();quiet=false;round=bound(r,1,tune.rounds)
+ completed=n>=11&&n<=15?tune.rounds:round-1
+ restore=9;finishSoon=false;loopMode='flow'
+ show(n,true,at??(isTraining(n)?durations[n]*.45:0))
+}
+function typeReply(type,token,elapsed=0){
+ if(!tune.typeOn||!type||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  const walker=document.createTreeWalker(type,NodeFilter.SHOW_TEXT),nodes=[]
  while(walker.nextNode())nodes.push(walker.currentNode)
  const letters=[]
@@ -54,74 +86,125 @@ function typeReply(type,token){
   }
   node.replaceWith(fragment)
  }
- const first=performance.now(),delay=zh?108:54
+ const first=performance.now()-elapsed*1000,delay=(zh?108:54)*100/tune.typing
  let count=0
  function reveal(now){
-  if(token!==run)return
+  if(token!==run||tools.open)return
   const end=Math.min(letters.length,Math.floor((now-first)/delay)+1)
   while(count<end)letters[count++].style.opacity=1
   if(count<letters.length)typeFrame=requestAnimationFrame(reveal)
  }
- typeFrame=requestAnimationFrame(reveal)
+ reveal(performance.now())
 }
-function reply(n,key,delay){
+function reply(n,key,delay,elapsed){
  const type=$('#ui .type'),token=run,card=document.createElement('div')
+ const guide=$('#ui .guide'),past=Math.max(0,elapsed-delay)
+ function answer(){
+  if(token!==run||tools.open)return
+  card.remove();type.style.visibility='';typeReply(type,token,past);cue(key,n,past)
+  if(guide&&past<3.4){
+   guide.style.opacity=0
+   speakingTimer=setTimeout(()=>{if(token===run)guide.style.opacity=1},(3.4-past)*1000)
+  }
+ }
+ if(elapsed>=delay){answer();return}
  card.className='thinking'
  card.innerHTML='<span><i></i><i></i><i></i></span>'+(zh?'正在想…':'Thinking…')
  type.style.visibility='hidden'
- const guide=$('#ui .guide')
  if(guide)guide.style.opacity=0
- type.after(card)
- card.style.top=(type.offsetTop+22)+'px'
- speakingTimer=setTimeout(()=>{
-  if(token!==run)return
-  card.remove();type.style.visibility='';typeReply(type,token);cue(key)
-  if(guide)speakingTimer=setTimeout(()=>{if(token===run)guide.style.opacity=1},3400)
- },delay)
+ type.after(card);card.style.top=(type.offsetTop+22)+'px'
+ speakingTimer=setTimeout(answer,(delay-elapsed)*1000)
 }
-let startNotice
-function show(n,direct=false){
+function show(n,direct=false,elapsed=0,preserveWind=false){
  clearScene()
- if(auto&&[9,10].includes(n)&&!wind.prepared()){
-  // Stay on the hold/position screen. Direct rehearsal jumps can start at
-  // home, where a subtle indicator explains any first-load delay.
+ if(auto&&isTraining(n)&&!wind.prepared()){
   const token=run
+  preparing=n
   if(id===1)startNotice=setTimeout(()=>{
-   if(token!==run||!auto)return
+   if(token!==run||!auto||tools.open)return
    const banner=document.createElement('div')
    banner.id='windWait';banner.setAttribute('role','status')
    banner.textContent=zh?'正在准备呼吸动画…':'Preparing the breathing scene…'
    $('#screen').append(banner)
   },240)
-  wind.prepare().then(()=>{if(token===run&&auto)show(n,direct)})
+  wind.prepare().then(()=>{if(token===run&&auto&&!tools.open)show(n,direct,elapsed)})
   return
  }
- const prev=id;id=n
- if(n===9){if(prev===10&&!direct)wind.turn(false);else wind.reset(7)}
- if(n===10){if(prev!==9||direct)wind.reset(8);else wind.turn(true)}
+ const prev=id,alreadyPrompted=!direct&&n===10&&prev===9&&(manual||live)&&wind.waiting()
+ id=n;sceneOffset=elapsed
+ if(isTraining(n)&&!preserveWind){
+  if((n===9&&prev===10||n===10&&prev===9)&&!direct)wind.turn(n===10)
+  else{wind.reset(n===9?7:8);wind.seek(elapsed)}
+ }
  if([13,14,15,21,22,24].includes(n))bg?.pause()
- if(n===11&&bg)bg.volume=.035
- if([1,15].includes(n)){auto=false;endSceneLink()}
- const key=({2:'hold',3:'ask',5:'again',7:'reply',8:'aim',9:'in'+round,10:'out'+round,11:'rest',12:'ear',13:'xun'})[n]
- const delay=auto&&(n===5||n===7)?(n===5?1450:1850):0
+ if(n===11&&bg)bg.volume=tune.ambient*.0021875
+ if(n===12&&bg)bg.volume=tune.ambient*.0021875
+ if(free(n)){auto=false;endSceneLink()}
+ const key=cueId(n)
+ stageStart=performance.now()-elapsed*1000;stageLength=totalTime(n)
  draw()
  if(!auto)return
- if(delay)reply(n,key,delay);else if(n!==10||!live)cue(key)
- if(n===4||n===6)typeReply($('.quote'),run)
+ if(n===5||n===7)reply(n,key,thinkingTime(n),elapsed)
+ else if(!alreadyPrompted&&(n!==10||!live))cue(key,n,elapsed)
+ if(n===4||n===6||n===20)typeReply($('.quote'),run,elapsed)
  if(n===2||n===8)wind.prepare()
  syncDevice(n)
- if(live&&[9,10,22,23].includes(n))return
+ if(((live||manual)&&isTraining(n))||(live&&[22,23].includes(n)))return
  const token=run
- if(durations[n])alarm=setTimeout(()=>{if(token===run)advance(n)},durations[n]*1000+delay)
+ if(stageLength)alarm=setTimeout(()=>{if(token===run&&!tools.open)advance(n)},Math.max(20,(stageLength-elapsed)*1000))
 }
 function finishBreath(){
  completed++
- if(completed>=3||finishSoon)show(11)
- else{round=completed+1;show(9)}
+ if(finishSoon){show(11);return}
+ if(completed>=tune.rounds){
+  if(loopMode!=='cycle'){show(11);return}
+  completed=0
+ }
+ round=completed+1;show(9)
 }
 function advance(n){
- if(!auto||n!==id)return
+ if(!auto||n!==id||tools.open)return
+ if(loopMode==='single'&&totalTime(n)&&(!(live||manual)||![9,10,22,23].includes(n))){show(n,true);return}
  if(n===10){finishBreath();return}
- const next={2:quiet?8:3,3:4,4:5,5:6,6:7,7:8,8:9,9:10,11:12,12:13,13:14,14:15,19:8,23:completed?11:24,24:1}
- if(next[n])show(next[n])
+ const next={2:quiet?8:3,3:4,4:5,5:6,6:7,7:8,8:9,9:10,11:12,12:13,13:14,14:15,19:8,20:5,21:9,22:9,23:completed?11:24,24:1}
+ if(next[n]){
+  if([21,22].includes(n)&&amb!=='none')atmosphere()
+  show(next[n])
+ }
+}
+
+// Opening the console holds the player and lamp at a single logical boundary.
+// The BLE reader stays alive so sensors can be inspected during the hold.
+function holdPlayer(){
+ if(holdMark)return
+ const page=preparing||id
+ const elapsed=preparing?0:auto?Math.max(0,(performance.now()-stageStart)/1000):sceneOffset
+ holdMark={page,elapsed,total:totalTime(page),playing:auto,sound:!!bg&&!bg.paused,
+  style:design+tune.shape,lang:zh,waiting:!!preparing,mode:live?'sensor':manual?'finger':'timed',
+  stageRound:round}
+ $('session-review')?.pause()
+ clearScene();wind.stop();bg?.pause();dropFinger();endSceneLink()
+}
+function resumePlayer(){
+ const mark=holdMark;holdMark=null
+ if(!mark||suspended)return
+ const n=mark.page
+ if(!mark.playing){
+  auto=false
+  if(mark.sound&&[1,18].includes(n))atmosphere()
+  if(mark.changed||mark.lang!==zh||mark.style!==design+tune.shape)jumpPreview(mark)
+  else if(isTraining(id))wind.start()
+  return
+ }
+ if(n<13||[19,20,23].includes(n))atmosphere()
+ round=bound(mark.stageRound,1,tune.rounds);completed=round-1
+ if(n>=11&&n<=15)completed=tune.rounds
+ auto=true
+ if(((live||manual)||mark.modeChanged)&&isTraining(n)){show(9,true);return}
+ const at=mark.total?bound(mark.elapsed/mark.total,0,.999)*totalTime(n):0
+ show(n,true,at,isTraining(n)&&n===id&&!mark.waiting&&!mark.changed&&mark.style===design+tune.shape&&mark.total===totalTime(n))
+}
+function jumpPreview(mark){
+ round=bound(mark.stageRound,1,tune.rounds)
+ show(mark.page,true,mark.total?Math.min(1,mark.elapsed/mark.total)*totalTime(mark.page):0)
 }

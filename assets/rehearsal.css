@@ -6,64 +6,8 @@
 @keyframes thought{0%,100%{transform:translateY(2px) scale(.72);opacity:.3;filter:blur(1.4px)}40%{transform:translateY(-3px) scale(1.12);opacity:.9;filter:none}}
 #ui .type span,#ui .quote span{transition:opacity .1s linear}
 @media(prefers-reduced-motion:reduce){.thinking i{animation:none}}
-#tools{padding:20px 18px;max-height:90dvh;overscroll-behavior:contain;scrollbar-width:thin}
-#tools h2{font-size:21px;letter-spacing:-.02em}#tools p{font-size:12px;line-height:1.46}
-#tools section{align-items:stretch}
-#tools button{line-height:1.25;font-size:14px;padding:6px 5px}
-#tools button small,#tools .sub{display:block;font-size:11px;font-weight:450;opacity:.76;line-height:1.35;margin-top:2px}
-#tools .number{display:flex;align-items:center;justify-content:space-between;padding:5px 4px 5px 9px}
-#tools .number strong{font-weight:550;text-align:left}
-#tools .number button{border-radius:50%;background:white;max-width:42px;min-height:40px;flex:0 0 40px;font-size:20px;box-shadow:0 2px 4px #12382210}
-#tools output{min-width:52px;text-align:center;display:inline-block;font-size:18px;font-weight:540;font-variant-numeric:tabular-nums}
-#tools .number div{display:flex;align-items:center}
-#tools .tabbar{margin:15px 0 12px}
-#tools .tabbar button.active{color:#fff;background:#234d40}
-#tools .tempo{background:#e6eee5;border-radius:22px;padding:1px 4px}
-#tools .split{display:flex;gap:10px;align-items:center;font-size:13px;margin:13px 3px}
-#tools input[type=checkbox]{appearance:auto;flex:none;min-height:0;height:19px;width:19px;accent-color:#204d3e}
-#tools .signal{display:flex;gap:3px;justify-content:center;align-items:center;height:64px;margin:10px auto}
 .signal i{width:4px;height:3px;border-radius:4px;background:currentColor;transition:height .12s}
 #ui .signal{position:absolute;bottom:65px;display:flex;gap:3px;align-items:center;height:64px;left:50%;transform:translateX(-50%);opacity:.76}
 #ui .signal.idle{visibility:hidden}
-#tools button:disabled{opacity:.4}
-#tools .tabbar button{font-size:13px}
-#tools #status{padding:3px 2px}
-#tools select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tools .danger{color:#814426}
-
-
 #ui .guide{transition:opacity .3s ease}
-
-#tools .dev-head,#tools .dev-line,#tools .mic-line,#tools .hands{display:flex;justify-content:space-between;align-items:center;gap:8px}
-#tools .dev-head{margin:10px 5px 6px;font-variant-numeric:tabular-nums}
-#tools .dev-head span,#tools #seq{font-size:12px}
-#tools .dev-actions button.active{background:#255643;color:white}
-#tools .data-card{background:linear-gradient(121deg,#e1eee3,#edf2e9);border-radius:21px;margin:9px 0 6px;padding:11px 14px;font:12px/1.42 Inter,sans-serif}
-#tools .dev-line strong{font-size:13px}
-#tools .dev-line .good{color:#00633b}
-#tools .dev-line .warn,#tools #notice{color:#86441d}
-#tools .mic-line>div:last-child{text-align:right;min-width:102px}
-#tools .mic-line b,#tools .hands b{display:block;font-weight:575;font-variant-numeric:tabular-nums}
-#tools .mic-line .signal{flex:1;gap:2px;height:45px;margin:4px 0;min-width:0;color:#26654a}
-#tools .mic-line .signal i{flex:1;max-width:5px;min-width:0}
-#tools .mic-line .signal.idle{opacity:.38}
-#tools .hands{padding:8px 0;align-items:start;border-block:1px solid #204d3e1c}
-#tools .hands div{flex:1;min-width:0}
-#tools .hands div+div{padding-left:12px;border-left:1px solid #204d3e26}
-#tools #outbound{margin-top:8px}
-#tools #notice{font-size:12px;line-height:1.4}
-#tools #ble-settings{width:100%;background:#f2e4d8;margin-bottom:5px}
-#tools #ble-settings[hidden]{display:none}
-#tools .split{min-height:40px;margin:1px 2px}
-#tools #timing{margin-top:6px}
-#tools details{margin-top:6px;font-size:13px}
-#tools summary{cursor:pointer;padding:12px 4px}
-#tools small{letter-spacing:0}
-@media(max-width:355px){
- #tools{padding:16px 11px;width:94vw}
- #tools .data-card{padding:10px}
- #tools .mic-line .signal{gap:1px}
- #tools .dev-actions button{font-size:13px}
-}
-
 #windWait{position:absolute;bottom:27%;left:50%;transform:translateX(-50%);font:500 14px/1.5 Inter,sans-serif;white-space:nowrap;color:#183e31;background:#ffffffeb;box-shadow:0 8px 26px #12382712;backdrop-filter:blur(18px);padding:11px 20px;border-radius:32px;pointer-events:none}
