@@ -8,6 +8,12 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 在 Android 11 或更新版本上打开安装包。首次打开默认英文和松石。首页右上角可切换中文。把手机放在面前，选好环境声，点「先聊一会儿」或「直接呼吸」。捧起陶埙后无需点按。演示时屏幕保持常亮。按系统返回键可回到首页。
 
+## 1.10.0 · 灯光实时跟随动画
+
+连接 02.11 后，长按屏幕顶部中央 1.2 秒，进入硬件测试的「同步」页。「灯光实时跟随动画」默认开启，点「跟动画测一轮」可观察吸气转吹气的变化。吹气前段调暗得更快，保留吸气和低亮尾段。手机动画本身保持原样。快速对灯仍使用 4 秒余弦测试。
+
+关掉开关可让板子独立计算整段亮度，再测同一轮对比。开关状态保存在本机。蓝牙传输和灯带刷新都有延迟，面板的指令往返时间包含回传，实际同步效果请看实物。麦克风和心率不控制演示节奏。
+
 ## 1.9.0 · 整段只对一次时间
 
 与 02.10 连接，在「同步」点「跟动画测一轮」或「开始同步练习」。两端共用提前约半秒的起点。手机发送一次时长、轮数、灯色和曲线，陶埙随后独立运行，直到这一组结束。连着蓝牙时仍有状态回传。手动暂停、跳过、重新开始或重连会停止或重新安排灯光。正常拍摄中断开连接会停灯。
@@ -57,6 +63,10 @@ The phone scans by service UUID only. The peripheral may advertise without a nam
 Notifications contain 20 bytes, little-endian, approximately every 40 ms. Version u8, flags u8 (flat, clipped, blowing, warm, masked in bits 0–4), sequence u16, tick u32, dBFS ×10 i16, left and right state u8 each, left and right bpm u16 each, boot u32. State 255 means absent. Only state 3 and a positive estimate show bpm. Duplicate and malformed notifications are discarded. Stale samples expire after 300 ms. In version 02.7 flag bit 5 marks the extension and bit 6 marks a missing mic sample. The app ignores legacy breath classifications. A new boot invalidates outstanding tests.
 
 Legacy light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
+
+### Firmware 02.11
+
+A 20-byte 0x2E notification advertises live support for the current boot. Animated rise and fall use 0x2F with the 0x29 color payload. The phone coalesces samples at a minimum 40 ms interval. The board interpolates each target over 40 ms, stops on disconnect or after 800 ms without updates, and honors manual USB control. The local sequence and standalone test remain available. Older firmware retains its previous protocol.
 
 ### Firmware 02.10
 

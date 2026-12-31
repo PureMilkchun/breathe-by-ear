@@ -32,10 +32,11 @@ final class LightSender {
   }
  }
  boolean busy(){return writing>=0;}
+ private int interval(){return next!=null&&next[0]==0x2f?40:INTERVAL_MS;}
  long waitMs(long now){
   if(stop!=null||mute!=null||action!=null||extra!=null)return 0;
   if(next==null)return 120;
-  return submitted<0?0:Math.max(0,INTERVAL_MS-(now-submitted));
+  return submitted<0?0:Math.max(0,interval()-(now-submitted));
  }
  String status(){return status;}
  boolean stopPending(){return stop!=null||writing==0||writing==127;}
@@ -48,10 +49,11 @@ final class LightSender {
   else if(extra!=null&&now-extraAt<Xun.FRESH_MS){v=extra;extra=null;}
   else{
    action=extra=null;
-   if(next==null||submitted>=0&&now-submitted<INTERVAL_MS)return null;
+   if(next==null||submitted>=0&&now-submitted<interval())return null;
    if(now-freshAt>=Xun.FRESH_MS){next=null;return null;}
    v=next;
-   if(v.length==20){
+   if(v[0]==0x2f)next=null; // never repeat a stale animation sample
+   else if(v.length==20){
     next=null; // A run is queued once, never retransmitted by the pump.
     if(v[0]!=45){
      int pos=v[1]==1?4:6,span=(v[pos]&255)|((v[pos+1]&255)<<8);

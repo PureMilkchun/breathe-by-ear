@@ -317,8 +317,12 @@ final class BleLink {
    if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.rgb())return;
    long t=now();
    if(t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS)return;
-   try{lights.colors(op,id,level,a,b,at);}catch(IllegalArgumentException bad){return;}
-   if(!lights.busy()&&lights.waitMs(t)==0)drain();
+   try{
+    byte[] v=Xun.colors(op,id,level,a,b);
+    if(decoder.liveLight()&&(op==1||op==2))v[0]=0x2f;
+    lights.timed(v,at);
+   }catch(IllegalArgumentException bad){return;}
+   if(!lights.busy())drain();
   });
  }
  void instrument(int key,int op,int id,int level){

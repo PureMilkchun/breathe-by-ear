@@ -95,7 +95,14 @@ function setWave(value){
 
 // The shader owns the timed animation. Native writes are serialized and paced
 // independently of microphone samples. Never synthesize an LED acknowledgment.
+// 02.11. Only remap the exhale light, never the underlying cloth motion.
+function lampPower(out,p){
+ if(!out||!snapshot?.liveLight)return p
+ const z=bound((p-.12)/.29,0,1)
+ return p*(1-.195*(1-Math.exp(-10*(1-p)))*z*z*(3-2*z))
+}
 function sendPhase(out,dt,span,power){
+ power=lampPower(out,power)
  if(bench.take){bench.drive(out,curve(power),dt,span);return}
  if(tools.open||!mirror||!auto||suspended||!watched||![9,10].includes(id)||!['online','stale'].includes(response))return
  const now=performance.now()

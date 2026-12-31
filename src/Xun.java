@@ -20,6 +20,7 @@ final class Xun {
   final int flags,seq,level,left,right,leftBpm,rightBpm;
   final long tick,boot,received;
   final boolean reset,extended,mic;
+  boolean liveLight;
   Frame(ByteBuffer b,long arrival,boolean reset){
    flags=b.get(1)&255;extended=(flags&32)!=0;mic=!extended||(flags&64)==0;seq=b.getShort(2)&65535;tick=b.getInt(4)&0xffffffffL;
    level=b.getShort(8);left=hand(b.get(10));right=hand(b.get(11));
@@ -30,7 +31,7 @@ final class Xun {
   static int hand(byte state){return state>=0&&state<=4?state:-1;}
   // This is built exclusively from local numeric and boolean primitives.
   String json(){
-   return "{\"program\":"+(extended&&(flags&140)==140)+",\"clock\":"+(extended&&(flags&136)==136)+",\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&(extended?3:7))
+   return "{\"liveLight\":"+liveLight+",\"program\":"+(extended&&(flags&140)==140)+",\"clock\":"+(extended&&(flags&136)==136)+",\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&(extended?3:7))
     +",\"active\":"+(!extended&&(flags&4)!=0)+",\"warm\":"+(!extended&&(flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
     +",\"extended\":"+extended+",\"mic\":"+mic+",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }
@@ -92,10 +93,16 @@ final class Xun {
   return data;
  }
  boolean extended(){return last!=null&&last.extended;}
+ private long liveBoot=-1;
+ boolean liveLight(){return program()&&last.boot==liveBoot;}
  Extra extra(byte[] bytes,long now){
   if(!extended()||bytes==null||bytes.length!=20||now-last.received>FRESH_MS)return null;
   ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
   int flags=b.get(1)&255;
+  if(bytes[0]==0x2e){
+   if(program()&&flags==2&&bytes[2]==11&&(bytes[3]&1)!=0&&(b.getInt(16)&0xffffffffL)==last.boot)liveBoot=last.boot;
+   return null;
+  }
   if(bytes[0]==BENCH){
    if((b.getInt(16)&0xffffffffL)!=last.boot||word(b,4)>1000||(bytes[6]&255)>5||
       (bytes[7]&255)>3||(bytes[8]&255)>2||(bytes[9]&255)>100)return null;
@@ -107,7 +114,7 @@ final class Xun {
   return new Extra(true,word(b,2)+","+flags+","+lr+","+li+","+b.getShort(10)+","+rr+","+ri+","+b.getShort(18),now);
  }
  private Frame last;
- void clear(){last=null;}
+ void clear(){last=null;liveBoot=-1;}
  Frame next(byte[] bytes,long now){
   if(bytes==null||bytes.length!=20||bytes[0]!=1)return null;
   ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -123,6 +130,9 @@ final class Xun {
     reset=now-last.received>FRESH_MS||elapsed>FRESH_MS;
    }
   }
-  return last=new Frame(b,now,reset);
+  last=new Frame(b,now,reset);
+  if(last.boot!=liveBoot)liveBoot=-1;
+  last.liveLight=liveLight();
+  return last;
  }
 }

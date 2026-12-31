@@ -24,6 +24,26 @@ public final class LinkCheck {
   catch(IllegalArgumentException expected){}
  }
  static void expected(byte[] b,String value){check(Arrays.equals(b,hex(value)));}
+ static void checkLive(){
+  Xun x=new Xun();
+  x.next(frame(1,1,17,0xac),10);
+  byte[] beacon=hex("2e 02 0b 01 00000000 00000000 00000000 10000000");
+  x.extra(beacon,12);check(!x.liveLight());
+  beacon[16]=17;x.extra(beacon,13);check(x.liveLight());
+  check(x.next(frame(2,41,17,0xac),50).liveLight);
+  check(!x.next(frame(1,1,18,0xac),55).liveLight);
+  x.clear();check(!x.liveLight());
+  LightSender q=new LightSender();
+  byte[] first=Xun.colors(1,7,200,1,2),last=Xun.colors(2,9,800,1,2);
+  first[0]=last[0]=47;
+  q.timed(first,100);check(q.take(100)[2]==7);q.complete(true);
+  q.timed(first,120);q.timed(last,130);
+  check(q.take(139)==null&&q.waitMs(139)==1&&q.take(140)[2]==9);
+  q.complete(true);check(q.take(200)==null);
+  q.timed(first,210);q.offer(0,10,0,212);check(q.take(212)[1]==0);
+  q.complete(true);check(q.take(280)==null);
+  System.out.println("02.11 capability, reset, 40ms, coalescing and stop OK");
+ }
  static void checkProgram(){
   Xun x=new Xun();
   x.next(frame(1,1,1,0xa8),10);check(x.clock()&&!x.program());
@@ -196,7 +216,7 @@ public final class LinkCheck {
   }
  }
  public static void main(String[] args)throws Exception{
-  checkDecoder();checkLights();checkHardware();checkColors();checkClock();checkProgram();
+  checkDecoder();checkLights();checkHardware();checkColors();checkClock();checkProgram();checkLive();
   System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
   if(args.length!=0){
    // Optional cross-check with bytes emitted by a peripheral implementation.
