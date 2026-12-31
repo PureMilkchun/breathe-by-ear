@@ -22,6 +22,7 @@ final class BleLink {
  private final Xun decoder=new Xun();
  private final LightSender lights=new LightSender();
  private final ArrayDeque<Xun.Frame> samples=new ArrayDeque<>();
+ private final ArrayDeque<Xun.Extra> details=new ArrayDeque<>();
  private final BluetoothAdapter adapter;
  private BluetoothLeScanner scanner;
  private ScanCallback scan;
@@ -60,11 +61,25 @@ final class BleLink {
    body.append('[').append(age).append(',').append(f.json()).append(']');
    first=false;
   }
+  body.append("],\"extra\":[");
+  first=true;
+  while(!details.isEmpty()){
+   Xun.Extra x=details.removeFirst();
+   long age=at-x.received;
+   if(age>Xun.FRESH_MS)continue;
+   if(!first)body.append(',');
+   body.append('[').append(age).append(',').append(x.trace?1:0).append(',').append(x.fields).append(']');
+   first=false;
+  }
   return body.append("],\"skipped\":").append(skipped).append('}').toString();
  }
- private synchronized void clearSamples(){samples.clear();}
+ private synchronized void clearSamples(){samples.clear();details.clear();}
+ private synchronized void enqueue(Xun.Extra f){
+  if(details.size()>=24)details.removeFirst();
+  details.addLast(f);
+ }
  private synchronized void enqueue(Xun.Frame frame){
-  if(frame.reset)samples.clear();
+  if(frame.reset)clearSamples();
   if(samples.size()>=12)samples.removeFirst();
   samples.addLast(frame);
  }
@@ -192,11 +207,16 @@ final class BleLink {
     if(Build.VERSION.SDK_INT<33)receive(link,c,c.getValue());
    }
    private void receive(BluetoothGatt link,BluetoothGattCharacteristic c,byte[] bytes){
-    if(bytes==null||bytes.length!=20||bytes[0]!=1)return;
+    if(bytes==null||bytes.length!=20)return;
     final long arrival=now();
     final byte[] copy=bytes.clone();
     io.post(()->{
      if(!valid(link)||closing||!subscribed||c!=data||now()-arrival>Xun.FRESH_MS)return;
+     if(copy[0]!=1){
+      Xun.Extra x=decoder.extra(copy,arrival);
+      if(x!=null)enqueue(x);
+      return;
+     }
      Xun.Frame frame=decoder.next(copy,arrival);
      if(frame==null)return;
      if(!hasData){cancelTimeout();hasData=true;}
@@ -259,6 +279,16 @@ final class BleLink {
   }catch(RuntimeException e){problem(e);}
  }
 
+ void instrument(int key,int op,int id,int level){
+  long at=now();
+  io.post(()->{
+   if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.extended())return;
+   long t=now();
+   if(op!=0&&op!=19&&op!=127&&(t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS))return;
+   try{lights.offer(op,id,level,at);}catch(IllegalArgumentException bad){return;}
+   if(!lights.busy()&&lights.waitMs(t)==0)drain();
+  });
+ }
  void phase(int key,int mode,int level){
   long sentAt=now();
   io.post(()->{
@@ -285,7 +315,7 @@ final class BleLink {
    try{
     boolean ok;
     writeAt=t;
-    int type=frame[1]==0?stopType:writeType;
+    int type=frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
     if(Build.VERSION.SDK_INT>=33)ok=gatt.writeCharacteristic(lamp,frame,type)==BluetoothStatusCodes.SUCCESS;
     else{lamp.setWriteType(type);lamp.setValue(frame);ok=gatt.writeCharacteristic(lamp);}
     if(!ok){lights.complete(false);lost();return;}
@@ -309,7 +339,9 @@ final class BleLink {
   pendingKey=0;if(closing)return;
   requested=false;cancelTimeout();clearSamples();
   if(!subscribed||gatt==null){finishClose();return;}
-  closing=true;state="idle";lights.offer(0,0,now());
+  closing=true;state="idle";
+  if(decoder.extended())lights.offer(127,1,0,now());
+  else lights.offer(0,0,now());
   // Let the final stop finish, but never keep a stale GATT instance indefinitely.
   deadline(320,this::finishClose);drain();
  }

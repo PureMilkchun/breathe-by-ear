@@ -8,7 +8,7 @@ let press,gesture,lastTap=-1000,fingerId=null
 function cancel(){clearTimeout(press);gesture=null}
 function dropFinger(){fingerId=null}
 addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0||tools.open||suspended)return
+ if(!e.isPrimary||e.button!==0||tools.open||suspended||bench.take)return
  cancel()
  if(e.composedPath().some(el=>el.matches?.('button,input,select,textarea')))return
  const x=e.clientX,y=e.clientY
@@ -28,7 +28,7 @@ addEventListener('pointerup',e=>{
   if(manual&&auto&&id===10&&!tools.open&&!suspended)finishBreath()
   return
  }
- if(!g||tools.open||!auto||preparing||!tapSkip||g.token!==run||live&&[9,10,22,23].includes(id)||manual&&isTraining(id))return
+ if(!g||tools.open||!auto||preparing||!tapSkip||g.token!==run||manual&&isTraining(id))return
  const now=performance.now()
  if(now-g.t>420||now-lastTap<260)return
  lastTap=now
@@ -44,6 +44,7 @@ for(const event of ['pointercancel','blur'])addEventListener(event,()=>{
 })
 document.addEventListener('contextmenu',e=>{if(!tools.open)e.preventDefault()})
 function backPressed(){
+ if(bench.take){bench.endTake(false);return}
  if(tools.open)tools.close()
  else if(id===1&&!auto)window.Host?.leave()
  else if(id===18)soundDone()
@@ -51,6 +52,7 @@ function backPressed(){
 }
 let resumeAmbience=false
 function leaveScreen(){
+ if(bench.take)bench.endTake(false)
  stopAudition();suspendDevice();updateWatch()
  $('session-review')?.pause()
  cancel();dropFinger()

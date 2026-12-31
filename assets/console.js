@@ -8,8 +8,8 @@ const cn='首页 捧稳 发问 倾听 追问 补充 回应 吹口 吸气 轻吹 
 const navItems=[
  [0,'流程','Flow','M5 5h14v14H5z M10 9l5 3-5 3z'],
  [3,'节奏','Timing','M9 3h6 M12 7v5l3 2 M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0'],
- [1,'联动','Device','M6 7l11 10-5 4V3l5 4L6 17'],
- [4,'声音','Audio','M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6'],
+ [1,'硬件','Hardware','M6 7l11 10-5 4V3l5 4L6 17'],
+ [4,'手机音','Phone','M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6'],
  [2,'设置','Settings','M3 6h5m4 0h9M3 12h10m4 0h4M3 18h4m4 0h10M8 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z']
 ]
 let currentTab=-1,selected=1,chosenRound=1,position=0,clip=null,reportTimer=0
@@ -24,7 +24,7 @@ const head=(c,e,action='')=>`<div class="cap"><strong>${duo(c,e)}</strong>${acti
 const help=(c,e='')=>`<p class="help">${c}${e?'<small>'+e+'</small>':''}</p>`
 const boxOf=(...rows)=>`<div class="paper">${rows.join('')}</div>`
 const resetArea=area=>option('还原 · Reset',`resetGroup('${area}')`,false,'data-reset="'+area+'"')
-const sourceWord=()=>live?'传感 · Sensor':manual?'按住 · Hold':'定时 · Timed'
+const sourceWord=()=>manual?'按住 · Hold':'定时 · Timed'
 function report(s){
  lastUpdate=s
  if(tools.open)notifyConsole(s,true)
@@ -62,7 +62,8 @@ function checkUpdate(){
  if(window.Host?.update)window.Host.update(zh)
  else textAt('#updateState','请在安卓 App 内检查 · Open the Android app')
 }
-function panel(tab=0){
+function panel(tab=1){
+ if(bench.take){bench.endTake(false);return}
  const opening=!tools.open
  if(opening){
   cancel();holdPlayer()
@@ -73,14 +74,15 @@ function panel(tab=0){
  }else if($('#inside'))viewScroll[currentTab]=$('#inside').scrollTop
  closeConfirm();stopAudition()
  if(tab!==1||currentTab!==1)deviceTab(tab)
- if(currentTab===tab&&tab===1)stopTest()
+ if(currentTab===tab&&tab===1)bench.cancel(false)
  currentTab=tab
  tools.className=design==='E'?'mist':'pine'
  const version=window.Host?.version?.()||'preview'
  tools.dataset.release=version
+ if(tab===1){bench.open(opening);return}
  tools.innerHTML=`<div class="consoleTop"><div class="rail">
   <button id="close" aria-label="返回 · Return" onclick="tools.close()">${back}</button>
-  <div><strong>调试台 <em>Controls</em></strong><span id="consoleState"></span></div>
+  <div><strong>拍摄设置 <em>App</em></strong><span id="consoleState"></span></div>
   <div class="consoleVersion"><i id="linkDot"></i><span id="versionHint">${version}</span><button id="returnShow" onclick="tools.close()">${bi('继续','Resume')}</button></div>
  </div></div>
  <div id="inside" tabindex="-1"></div><div id="playRow" hidden></div>
@@ -88,7 +90,6 @@ function panel(tab=0){
  <div id="status" role="status"></div>`
  const box=$('#inside')
  if(tab===0)renderFlow(box)
- if(tab===1)renderDevice(box)
  if(tab===2)renderSettings(box)
  if(tab===3){
   renderTiming(box)
@@ -100,8 +101,9 @@ function panel(tab=0){
  box.scrollTop=viewScroll[tab]||0
 }
 function updateTop(){
+ if(currentTab===1)return
  if(!tools.open||!holdMark)return
- textAt('#consoleState',pad(holdMark.page)+' '+cn[holdMark.page-1]+' · '+(holdMark.linkLost?'断开  Lost':holdMark.playing?'已暂停  Paused':'预览  Preview'))
+ textAt('#consoleState',pad(holdMark.page)+' '+cn[holdMark.page-1]+' · '+(holdMark.playing?'已暂停  Paused':'预览  Preview'))
  const ret=$('#returnShow')
  if(ret)ret.hidden=!holdMark.playing
  textAt('#versionHint',holdMark.playing?'':tools.dataset.release)
@@ -157,6 +159,7 @@ function renderFlow(box){
  box.innerHTML=`<div class="now" id="nowScreen"></div>`+
   seg(option(bi('先聊一会','Check in'),'quickStart(false)'),option(bi('直接呼吸','Just breathe'),'quickStart(true)'),option(bi('循环练习','Loop breaths'),"startAt(9,'cycle',0)",false,'id="repeatSet"'))+
   flag(duo('单击跳过','Tap to skip'),'setSkip(this.checked)',tapSkip,'tapSkip')+
+  flag(duo('按住画面模拟吹气','Hold to blow'),"source(this.checked?'finger':false);refreshSelection()",manual,'holdMode')+
   (holdMark.playing&&isTraining(holdMark.page)?option(duo('本轮后收尾','Finish this round'),'wrapUp()',false,'id="finishRound"'):'')+
   actionGroup([1,2,3,4,5,6,7,8],'准备和对话','Check-in')+
   actionGroup([9,10,11,12,13,14,15],'呼吸与回听','Practice')+
@@ -168,7 +171,7 @@ function pickScene(n){
  refreshSelection()
 }
 function refreshSelection(){
- const n=selected,len=totalTime(n),training=isTraining(n),touch=live||manual
+ const n=selected,len=totalTime(n),training=isTraining(n),touch=manual
  const pct=position*100
  const timeSeek=len?`<div class="seek"><input id="seek" aria-label="阶段位置 · Seek" type="range" min="0" max="99.9" step=".1" value="${pct}" oninput="scrub(this.value)"><span id="seekValue">${(position*len).toFixed(1)} / ${+len.toFixed(2)} s</span></div>`:''
  $('#nowScreen').innerHTML=`<div class="nowTitle"><div>${duo('当前选择','Selected')}</div><span>${sourceWord()}</span></div><div class="nowName">
@@ -204,9 +207,8 @@ function startAt(n,mode='flow',at=0){
  const r=isTraining(n)?chosenRound:1
  dismiss(false);stop()
  if(free(n)){jump(n);return}
- if((live||manual)&&n===10)n=9
- if((live||manual)&&isTraining(n))at=0
- if(live&&[22,23].includes(n))lastValid=performance.now()
+ if(manual&&n===10)n=9
+ if(manual&&isTraining(n))at=0
  auto=true;quiet=n>=8;finishSoon=false;loopMode=mode
  round=bound(r,1,tune.rounds)
  completed=n>=11&&n<=14?tune.rounds:n>=9?round-1:0
@@ -219,12 +221,11 @@ const groups={
  motion:['showMonitor','shape','glow','drift','size','showClock','showCue','showBrand','showRound','showQuote','showBars','showGesture'],
  audio:['voiceOn','xunOn','ambient','narration','replay','languageCue','speed'],
  review:['displayCount','displayTime','hrvFirst','hrvLast'],
- lamp:['floor','ceiling','gamma'],sensor:['arm','release','attack','gate','micMode','hysteresis']
+ lamp:['floor','ceiling','gamma']
 }
 function resetGroup(groupName){
  if(groupName==='audio')stopAudition()
  if(groupName==='lamp')stopTest()
- if(groupName==='sensor')stopTransitions()
  for(const k of groups[groupName])alter(k,k in switches?switches[k]:limits[k][0])
  panel(currentTab)
  notifyConsole('本组已还原 · Section reset')
@@ -246,7 +247,7 @@ function renderTiming(box){
  transcriptRows()+head('开场与对话','Opening')+boxOf(stageRows([2,3,4,5,6,7,8]))+
  head('收尾与回听','Playback')+boxOf(stageRows([11,12,13,14]))+
  head('分支画面','Other scenes')+boxOf(stageRows([19,20,21,22,23,24]))+
- help('首页、回顾和选项页等你操作。实验模式下，吸吹切换跟随所选输入。','Interactive pages wait for you. Live modes use the selected input.')
+ help('首页、回顾和选项页等你操作。呼吸由手机计时。','Interactive pages wait for you. The phone keeps time.')
  updateTotals()
 }
 function language(value=!zh){
@@ -262,7 +263,6 @@ function setTheme(k){
  if(tools.open){holdMark.changed=true;panel(2)}else draw()
 }
 function decide(k,v){
- if(k==='micMode')stopTransitions()
  alter(k,v)
  panel(currentTab)
 }
@@ -322,7 +322,7 @@ function recall(n){
  const slot=n?readSlot(n):{}
  if(!slot)return
  stopTest();applyPrefs(slot.values);persistTuning()
- live=false;manual=false;stopTransitions()
+ manual=false
  design=slot.look==='E'?'E':'C';localStorage.look=design;lastBg=''
  zh=!!slot.zh;localStorage.lang=zh?'zh':'en';document.documentElement.lang=zh?'zh-CN':'en'
  label=zh?['关闭','雨声','海浪']:['Off','Rain','Ocean']
@@ -375,7 +375,7 @@ function audioChoice(k){
 }
 function listenBtn(key,c,e){return option(bi(c,e),`audition('${key}')`,false,'data-clip="'+key+'"')}
 function renderAudio(box){
- box.innerHTML=head('环境声','Ambience',resetArea('audio'))+
+ box.innerHTML=help('这里调手机外放。要让陶埙出声，去硬件页。','Phone playback only.')+seg(option(bi('去陶埙扬声器','Xun speaker'),"panel(1);bench.go('audio')"))+head('环境声','Ambience',resetArea('audio'))+
  seg(...modes.map((k,i)=>option(bi(['关闭','雨声','海浪'][i],['Off','Rain','Ocean'][i]),`audioChoice('${k}')`,amb===k,'data-sound="'+k+'" data-clip="'+k+'"')))+
  boxOf(numeric('ambient','环境音量','Ambience','%'))+
  head('语音引导','Voice cues')+
@@ -390,7 +390,6 @@ function renderAudio(box){
 }
 function addShortcuts(tab){
  const shortcuts={
-  1:[['手动试灯','试灯','Light'],['吹气判定','吹气','Gate'],['蓝牙诊断','诊断','Data']],
   2:[['呼吸动画','动画','Motion'],['画面元素','显隐','Layers'],['回顾示例','回顾','Recap'],['拍摄预设','预设','Slots']],
   3:[['对话动画','思考','Typing'],['开场与对话','对话','Talk'],['收尾与回听','收尾','Ending'],['分支画面','分支','Other']],
   4:[['语音引导','语音','Voice'],['埙声回听','埙声','Xun'],['逐条试听','试听','Listen']]
@@ -440,9 +439,9 @@ function updateWatch(){
   const n=preparing||id,parts=[pad(n)+' '+cn[n-1]]
   if(isTraining(n))parts.push(round+'/'+tune.rounds)
   const elapsed=preparing?0:auto?(performance.now()-stageStart)/1000:sceneOffset
-  if(totalTime(n))parts.push(elapsed.toFixed(1)+(isTraining(n)&&(live||manual)?'':'/'+Number(totalTime(n).toFixed(1)))+'s')
+  if(totalTime(n))parts.push(elapsed.toFixed(1)+(isTraining(n)&&manual?'':'/'+Number(totalTime(n).toFixed(1)))+'s')
   parts.push(watched?(fresh()?'BLE ✓':'BLE …'):'BLE –')
-  if(isTraining(n))parts.push(live?'传感':manual?'按住':loopMode==='cycle'?'循环':'定时')
+  if(isTraining(n))parts.push(manual?'按住':loopMode==='cycle'?'循环':'定时')
   textAt('#watchBar',parts.join('  ·  '))
  }
  drawWatch();watchTimer=setInterval(drawWatch,125)

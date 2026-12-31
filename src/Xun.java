@@ -4,7 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.UUID;
 
-/** Assembly 02.6 wire protocol. No Android dependencies or persistent identifiers. */
+/** Assembly 02.6 baseline and opt-in 02.7 instruments. No Android dependencies or persistent identifiers. */
 final class Xun {
  static final UUID SERVICE=UUID.fromString("f06a0001-0617-4aa6-80ae-a0e6d08b0617");
  static final UUID DATA=UUID.fromString("f06a0002-0617-4aa6-80ae-a0e6d08b0617");
@@ -19,9 +19,9 @@ final class Xun {
  static final class Frame {
   final int flags,seq,level,left,right,leftBpm,rightBpm;
   final long tick,boot,received;
-  final boolean reset;
+  final boolean reset,extended,mic;
   Frame(ByteBuffer b,long arrival,boolean reset){
-   flags=b.get(1)&255;seq=b.getShort(2)&65535;tick=b.getInt(4)&0xffffffffL;
+   flags=b.get(1)&255;extended=(flags&32)!=0;mic=!extended||(flags&64)==0;seq=b.getShort(2)&65535;tick=b.getInt(4)&0xffffffffL;
    level=b.getShort(8);left=hand(b.get(10));right=hand(b.get(11));
    leftBpm=left==3?b.getShort(12)&65535:0;
    rightBpm=right==3?b.getShort(14)&65535:0;
@@ -32,8 +32,44 @@ final class Xun {
   String json(){
    return "{\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
     +",\"active\":"+((flags&4)!=0)+",\"warm\":"+((flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
-    +",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
+    +",\"extended\":"+extended+",\"mic\":"+mic+",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }
+ }
+ static final int BENCH=0x27,TRACE=0x28;
+ static byte[] command(int op,int id,int level){
+  if(id<1||id>65535||level<0)throw new IllegalArgumentException();
+  int max;
+  switch(op){
+   case 0:case 19:case 32:case 33:case 127:max=0;break;
+   case 1:case 2:case 3:case 4:case 5:max=1000;break;
+   case 16:case 17:case 18:max=100;break;
+   default:throw new IllegalArgumentException();
+  }
+  if(level>max)throw new IllegalArgumentException();
+  return new byte[]{BENCH,(byte)op,(byte)id,(byte)(id>>>8),(byte)level,(byte)(level>>>8)};
+ }
+ static int word(ByteBuffer b,int pos){return b.getShort(pos)&65535;}
+ static int tri(ByteBuffer b,int pos){return word(b,pos)|((b.get(pos+2)&255)<<16);}
+ static final class Extra {
+  final boolean trace;
+  final String fields;
+  final long received;
+  Extra(boolean trace,String fields,long at){this.trace=trace;this.fields=fields;received=at;}
+ }
+ boolean extended(){return last!=null&&last.extended;}
+ Extra extra(byte[] bytes,long now){
+  if(!extended()||bytes==null||bytes.length!=20||now-last.received>FRESH_MS)return null;
+  ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+  int flags=b.get(1)&255;
+  if(bytes[0]==BENCH){
+   if((b.getInt(16)&0xffffffffL)!=last.boot||word(b,4)>1000||(bytes[6]&255)>5||
+      (bytes[7]&255)>3||(bytes[8]&255)>2||(bytes[9]&255)>100)return null;
+   return new Extra(false,flags+","+word(b,2)+","+word(b,4)+","+bytes[6]+","+bytes[7]+","+bytes[8]+","+bytes[9]+","+word(b,10)+","+word(b,12)+","+word(b,14),now);
+  }
+  if(bytes[0]!=TRACE||word(b,2)!=last.seq||flags>3)return null;
+  int lr=tri(b,4),li=tri(b,7),rr=tri(b,12),ri=tri(b,15);
+  if((lr|li|rr|ri)>262143)return null;
+  return new Extra(true,word(b,2)+","+flags+","+lr+","+li+","+b.getShort(10)+","+rr+","+ri+","+b.getShort(18),now);
  }
  private Frame last;
  void clear(){last=null;}

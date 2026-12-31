@@ -8,48 +8,31 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 在 Android 11 或更新版本上打开安装包。首次打开默认英文和松石。首页右上角可切换中文。把手机放在面前，选好环境声，点「先聊一会儿」或「直接呼吸」。捧起陶埙后无需点按。演示时屏幕保持常亮。按系统返回键可回到首页。
 
-## 练后回顾 · Session summary
+## 现场用手机测硬件 · Hardware
 
-贴耳回听结束并放下陶埙后，松石和初荷均自动进入第 15 屏。点「最后三次呼吸」重听预录埙声，可暂停或继续。点「完成」返回首页。长按顶部标志约 1.2 秒，选择「流程 → 15 练后回顾 · Summary → 停在此屏」即可直接查看。
+**长按手机屏幕顶部中央约 1.2 秒 → 连接 → 允许附近设备。** 即使隐藏顶部标志，入口仍然有效。看到「数据连通」和固件版本后，直接选底部硬件。打开测试台会暂停练习，左上角返回可继续。
 
-两套界面共用可编辑的示例数据（默认3 分钟、18 次呼吸、平均每分钟 6 次、HRV 42 到 56 ms）。这些数值用于展示效果，与当前演示的三轮定时引导、传感实验相互独立。回放光点跟随预录声音，不读取心率。
-
-## 全屏调试台 · Controls
-
-长按顶部中央约 1.2 秒。标志隐藏时，原来的位置仍然有效。打开调试台会暂停计时、声音和灯光，保留当前的蓝牙连接。点左上角返回或右上角「继续」恢复播放。定时引导从当前进度继续，传感和按住模式从这一轮的吸气重新开始。返回其他应用时会停止试灯、断开蓝牙。
-
-| 页签 | 可以直接操作的内容 |
+| 要试的硬件 | 怎么操作 |
 | --- | --- |
-| 流程 Flow | 选择全部 24 屏，停在此屏、从此播放、单屏循环，调阶段进度，选起始轮，直接进入对话或呼吸。可开启整组循环，在呼吸中选择本轮结束后收尾。 |
-| 节奏 Timing | 吸气和吹气各 1–120 秒、1–99 轮。单独改开场、对话、思考、打字、收尾、回听及分支的时长。数字可以直接点开输入。 |
-| 联动 Device | 连接与断开、试灯、恒亮、熄灯、亮度上下限、曲线、麦克风波形、吹气触发与结束时间、两手状态、收帧及连接事件。 |
-| 声音 Audio | 试听每一条录音，单独控制环境音、引导和埙声音量。语音可跟随界面或独立选择英文录音、中文系统离线语音。 |
-| 设置 Settings | 语言、主题、动画、背景流光、提示显隐、练后回顾示例、三套本机预设、恢复默认值、检查更新。 |
+| 同步 · Sync | 先点「快速对灯」，观察实物能否随手机一起亮、暗、熄灭。再点「跟动画测一轮」，用当前设置的吸气和吹气时长跑完一轮。需要继续拍摄时点「开始同步练习」。 |
+| 扬声器 · Speaker | 把陶埙放在桌上，远离耳朵，低音量起试。点「播放埙声」播放固件内同一段 11.2 秒录音，或「播放两声测试音」。可调陶埙音量、立即停止。此页不会用手机喇叭代播。 |
+| 心率 · Pulse | 左右手分别看接触状态、估算 bpm、红光、红外与脉搏波。只有稳定的节律显示估算 bpm。单路缺失可重新探测。 |
+| 麦克风 · Mic | 显示电平、峰值、收音曲线，可选择在呼吸画面显示电平。手机决定节奏，麦克风不会触发任何阶段。 |
+| 灯带 · Lights | 单独测试 A、B 或同时点亮，调节暖白亮度。最长 30 秒，可随时熄灭。底部可展开动画的最低、最高亮度和曲线。 |
 
-调试台中英文并排。调试状态条默认关闭，在「设置 → 显隐」中打开，能边播边看进度，点状态条即可重回调试台。普通演示轻点一次跳过当前步骤，可关闭。交互页等待操作。循环播放时可从调试台直接切换画面。
+02.7 返回灯带驱动执行状态。测试页只匹配当轮命令序号、模式及亮度，显示收到的驱动反馈及通信往返时间。实际发光和出声要看、听实物。电脑端占用灯光时，在整机测试台点「交还手机」。蓝牙只在用户主动连接后于前台使用。离开测试页停止手动试灯、试音，转到后台关闭链路。重新连接不会补播。
 
-**拍摄预设**仅在此手机保存。载入后使用定时模式，保留蓝牙连接。保存到已有位置需要第二次确认。「全部还原」保留三个预设。调试中输入的两段用户字幕只在内存中使用，中文和英文各自编辑，不写入预设，不更改英文录音。语音片段长度固定，缩短场景会截断语音。中文发声取决于手机的离线中文语音包。
+**兼容 02.6**。旧版可以跟随手机做双灯同步，提供两侧状态、稳定时的估计值以及收音强弱。无法提供灯光回报、扬声器遥控、单条灯带或原始光学读数。App 会按固件能力开放功能。手机的更新只安装 APK，板端由本机独立更新。
 
-Hold the top center for 1.2 seconds. The full-screen console pauses the take and turns off the lamp, keeping BLE connected. **Flow** selects any of 24 scenes and can hold, seek or loop. **Timing** changes phase lengths, rounds, dialogue timing and typed replies. **Device** handles connection, lamps and input. **Audio** previews individual clips. **Settings** controls language, look, three motion styles, visual layers, summary samples, three local presets and updates. The optional monitor doubles as a shortcut back to the console.
+## App 拍摄设置 · Rehearsal
 
-## 蓝牙直连陶埙 · Bluetooth LE
+从硬件测试右上角进入「App 设置」。可以切换语言、松石或初荷、动画样式和提示显隐。原先的 24 屏定位、循环练习、计时、两段对话字幕、手机音量、逐条试听、本机预设和检查更新都在这里。普通演示支持轻触跳过，可在「流程」关闭。也可在此临时选择按住模拟吹气。吸气和吹气各 1–120 秒，1–99 轮。「同步」页的拍摄入口使用手机定时。
 
-1. 配合整机 02.6 固件。打开蓝牙，长按顶部中央进入「联动 Device」，点「连接 Connect」并允许附近设备权限。手机可保留正常网络。无需系统预配对。一次连接一部手机。
-2. 等到「数据连通 Online」，观察波形和左右手状态。稳定且有读数时才显示估算 bpm。若无法连接，确认其他手机或电脑的蓝牙客户端已经断开。
-3. 点「试灯 4 秒」检查两条灯带是否先亮后暗。试灯使用设定的曲线。「恒亮」独立设置亮度，最多 30 秒。切换调试页、关闭调试台、采样中断或进入后台都会停掉试灯。百分比相对固件允许的最高亮度。电脑接管过灯光时请先点「交还手机」。
-4. **试灯与练习同步分开。** 拍摄前确认「同步灯光 Mirror light」已开启，旧版的开关状态会保留。若关闭，联动页显示提示，可点按开启。App 记录指令发出状态，实物亮度请看灯带。
-5. 选「定时」，进入「节奏」设置时长，回「流程」选择画面。结束后点「断开」或退出应用。在应用内切换语言、主题和画面可沿用连接。切换到其他应用后需要重新连接。
+正常练习和练后回顾的埙声在手机播放。第 15 屏可以重听，点「完成」回到首页。回顾默认示例为 3 分钟、18 次呼吸、每分钟 6 次、HRV 42 到 56 ms，与蓝牙调试数据独立。设备的心率读数不改变音色。App 不上传音频、传感器读数或设备标识。
 
-Assembly 02.6 uses Bluetooth LE. Keep your normal network. Open **Device**, tap **Connect** and grant Nearby devices. Wait for **Online**. Run **Test light**, then check **Mirror light** separately. Release any computer USB override first. Select **Timed** for filming. Leaving the app ends the connection.
+To check the instrument, hold the top center for 1.2 seconds and choose Connect. Compare the two light indicators with the actual lamp. Speaker controls only operate the instrument on firmware 02.7. The mic is a meter. The phone runs the breathing clock independently. Tap App settings for rehearsal and updates.
 
-### 演示与传感
-
-- **定时**默认三轮，每轮吸气 8 秒、吹气 12 秒。LED 跟随动画。切换至传感实验前，演示计时始终独立运行，传感误检或掉线不影响进度。
-- **按住吹气**适合无板排练。进入呼吸画面后，按住中下部吹气，松开回到吸气。此时普通点按跳过不影响正在进行的呼吸。
-- **传感实验**需先连通。可使用板子返回的吹气标志，或用陶埙的电平数据在手机上设阈值和回差。可调整开始前安静、吹气确认和结束确认的时长。空档用吸气动画表示。预热、屏蔽或无变化的采样不推进呼气。中断的呼气不会计为完成。重新连通后要先有一段安静。主动断开后恢复定时输入。
-- **数据范围**。应用不保存蓝牙地址、原始声音或生理记录，诊断区只在内存中保留最近的连接事件。蓝牙接口支持双灯带同步暖白，固件暂未提供单独调色、单条灯带选取与喇叭控制。回顾示例和预录音频保持独立。
-
-### BLE GATT · protocol v1
+## BLE GATT · legacy and extended instruments
 
 The phone scans by service UUID only. The peripheral may advertise without a name. Each new connection discovers services, registers local notifications and waits for a successful CCCD write of `01 00`. Only the first valid packet marks the connection online. All GATT operations use a single worker queue.
 
@@ -57,11 +40,20 @@ The phone scans by service UUID only. The peripheral may advertise without a nam
 | --- | --- | --- |
 | Primary service | `f06a0001-0617-4aa6-80ae-a0e6d08b0617` | Scan by UUID |
 | Samples | `f06a0002-0617-4aa6-80ae-a0e6d08b0617` | Notify, CCCD 0x2902 |
-| Light | `f06a0003-0617-4aa6-80ae-a0e6d08b0617` | Write or write without response |
+| Commands | `f06a0003-0617-4aa6-80ae-a0e6d08b0617` | Write or write without response |
 
-Notifications contain 20 bytes, little-endian, approximately every 40 ms. Version u8, flags u8 (flat, clipped, blowing, warm, masked in bits 0–4), sequence u16, tick u32, dBFS ×10 i16, left and right state u8 each, left and right bpm u16 each, boot u32. State 255 means absent. Only state 3 and a positive estimate show bpm. Duplicate and malformed notifications are discarded. Stale samples expire after 300 ms. A new boot or reconnection resets gesture detection.
+Notifications contain 20 bytes, little-endian, approximately every 40 ms. Version u8, flags u8 (flat, clipped, blowing, warm, masked in bits 0–4), sequence u16, tick u32, dBFS ×10 i16, left and right state u8 each, left and right bpm u16 each, boot u32. State 255 means absent. Only state 3 and a positive estimate show bpm. Duplicate and malformed notifications are discarded. Stale samples expire after 300 ms. In version 02.7 flag bit 5 marks the extension and bit 6 marks a missing mic sample. The app ignores legacy breath classifications. A new boot invalidates outstanding tests.
 
 Light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
+
+### Firmware 02.7
+
+All fields are little-endian. The extension requires a fresh version 1 frame with the feature bit set. The original four-byte light command continues to work.
+
+- Command (6 bytes): 0x27, opcode u8, nonzero request ID u16, value u16. Opcodes 0–5 turn off, ramp up, ramp down, select strip A, select B or select both. Levels range from 0 to 1000.
+- Opcodes 16 and 17 start the built-in recording and test tones. Opcode 18 renews the matching playback and adjusts its gain (0–100, limited to 20% digital peak on device). Opcode 19 mutes. Opcode 32 reprobes both sensors, 33 subscribes temporarily to pulse traces and 127 stops phone-driven outputs. A dropped audio heartbeat stops playback after 1.25 seconds.
+- Driver report (20 bytes): 0x27, flags u8, light request u16, level u16, mode u8, active strip mask u8, audio source u8, gain u8, audio request u16, probe request u16, elapsed audio milliseconds u16 and boot u32. On-demand audio initialization may leave the amplifier bit clear before the first play request.
+- Optical trace (20 bytes): 0x28, valid mask u8, sequence u16 then left and right groups of red u24, IR u24 and signed pulse i16. Only consumed under a matching frame sequence. Full-scale optical readings are 18-bit. No microphone recording or audio stream crosses BLE.
 
 ## 发布与更新
 

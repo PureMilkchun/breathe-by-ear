@@ -6,7 +6,6 @@ const limits={
  shape:[1,0,2,1],drift:[100,0,200,5],glow:[100,0,140,5],size:[100,75,130,1],
  ambient:[16,0,100,1],narration:[100,0,100,1],replay:[100,0,100,1],speed:[100,60,150,5],
  languageCue:[0,0,2,1],ceiling:[100,1,100,1],floor:[0,0,99,1],gamma:[1,.4,3,.05],
- micMode:[0,0,1,1],gate:[-45,-100,-5,1],hysteresis:[4,0,20,1],attack:[95,0,1500,5],release:[260,0,2000,5],arm:[100,0,1500,5],
  displayCount:[18,1,999,1],displayTime:[180,1,5999,1],hrvFirst:[42,1,999,1],hrvLast:[56,1,999,1]
 }
 for(const [n,value] of Object.entries(stageDefaults))limits['t'+n]=[value, n==9||n==10?1:.5,n==9||n==10?120:300,.1]

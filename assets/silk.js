@@ -307,13 +307,13 @@ function turn(out){
  prompted=false;update();sent=0
  IN_TIME=durations[9];OUT_TIME=durations[10]
  breath.turn(out,dt)
- if(!live&&!manual)breath.span=out?OUT_TIME:IN_TIME
+ if(!manual)breath.span=out?OUT_TIME:IN_TIME
  dt=0
 }
 function draw(){
  const motion=breath.sample(dt),power=motion[air],out=breath.out
  sendPhase(out,dt,breath.span,power)
- if((manual||live)&&!out&&dt>=breath.span&&id===9){
+ if((manual)&&!out&&dt>=breath.span&&id===9){
  $('.type h1').textContent=zh?'轻轻吹气。':'Blow gently.'
  if(!prompted)promptForBlow()
  prompted=true
@@ -321,7 +321,7 @@ function draw(){
  const split=IN_TIME/(IN_TIME+OUT_TIME)
  const progress=out?split+(1-split)*clamp(dt/OUT_TIME):split*clamp(dt/breath.span)
  const clock=$('#ui .remaining')
- if(clock)clock.textContent=(manual||live?dt:Math.max(0,breath.span-dt)).toFixed(1)+' s'
+ if(clock)clock.textContent=(manual?dt:Math.max(0,breath.span-dt)).toFixed(1)+' s'
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
  $('.type').style.transform='translateY('+((.5-power)*15.19)+'px)'
  $('main').style.setProperty('--cursor',progress*360+'deg')

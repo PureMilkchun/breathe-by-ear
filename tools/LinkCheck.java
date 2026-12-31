@@ -90,8 +90,51 @@ public final class LinkCheck {
   q.offer(0,0,30000);expected(q.take(30000),"01000000");q.complete(true);
   check(q.take(30200)==null);
  }
+ static void checkHardware(){
+  Xun x=new Xun();
+  byte[] b=hex("2703 2410 1400 0103 0114 3400 5600 1a00 04030201");
+  byte[] t=hex("2803 0200 020100 040002 feff cdab03 000000 ce00");
+  check(x.extra(b,5)==null);
+  check(!x.next(frame(1,40,0x01020304L,0),10).extended);
+  check(x.extra(b,12)==null);
+  Xun.Frame x7=x.next(frame(2,80,0x01020304L,96),20);
+  check(x7.extended&&!x7.mic);
+  Xun.Extra report=x.extra(b,22),trace=x.extra(t,24);
+  check(report!=null&&!report.trace&&report.fields.equals("3,4132,20,1,3,1,20,52,86,26"));
+  check(trace!=null&&trace.trace&&trace.fields.equals("2,3,258,131076,-2,240589,0,206"));
+  check(x.extra(t,321)==null&&x.extra(b,321)==null);
+  t[2]=1;check(x.extra(t,24)==null);t[2]=2;t[6]=4;check(x.extra(t,24)==null);
+  b[16]=0;check(x.extra(b,23)==null);b[16]=4;
+  for(int[] bad:new int[][]{{6,6},{7,4},{8,3},{9,101},{5,255}}){
+   byte[] f=b.clone();f[bad[0]]=(byte)bad[1];check(x.extra(f,25)==null);
+  }
+  check(x.extra(Arrays.copyOf(b,19),25)==null);
+  expected(Xun.command(16,0xffff,25),"2710ffff1900");
+  expected(Xun.command(5,0xabcd,1000),"2705cdabe803");
+  for(int[] bad:new int[][]{{0,0,0},{0,1,1},{1,1,1001},{16,4,101},{18,4,101},{32,1,2},{6,1,0},{19,1,-1},{1,65536,2}}){
+   try{Xun.command(bad[0],bad[1],bad[2]);throw new AssertionError();}
+   catch(IllegalArgumentException expected){}
+  }
+  LightSender queue=new LightSender();
+  queue.offer(16,1,35,120);queue.offer(18,1,40,122);
+  expected(queue.take(125),"271001002300");
+  queue.offer(18,1,55,127);queue.offer(19,2,0,129);
+  check(queue.take(131)==null);queue.complete(true);
+  expected(queue.take(132),"271302000000");queue.complete(true);
+  check(queue.take(133)==null);
+  queue.offer(1,3,900,155);queue.offer(0,4,0,156);queue.offer(16,5,18,157);
+  expected(queue.take(158),"270004000000");queue.complete(true);
+  expected(queue.take(165),"271005001200");queue.complete(true);
+  queue.offer(17,6,45,170);check(queue.take(470)==null);
+  queue.offer(32,7,0,500);queue.offer(33,8,0,510);
+  expected(queue.take(515),"272007000000");queue.complete(true);
+  queue.offer(3,9,800,522);queue.offer(16,10,25,523);queue.offer(127,11,0,524);
+  expected(queue.take(525),"277f0b000000");queue.complete(true);
+  check(queue.take(750)==null);
+  System.out.println("BLE 02.7 status, two 18-bit sensors, command bounds, priority, mute, timeouts OK");
+ }
  public static void main(String[] args)throws Exception{
-  checkDecoder();checkLights();
+  checkDecoder();checkLights();checkHardware();
   System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
   if(args.length!=0){
    // Optional cross-check with bytes emitted by a peripheral implementation.

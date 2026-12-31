@@ -12,7 +12,7 @@ function cueId(n,r=round){
  return (n===9?'in':'out')+take
 }
 function promptForBlow(){
- if(auto&&(live||manual)&&!tools.open&&id===9)cue(cueId(10),10)
+ if(auto&&manual&&!tools.open&&id===9)cue(cueId(10),10)
 }
 function silentSpeech(){
  window.Host?.speak('');speech?.pause();speech=null
@@ -28,7 +28,7 @@ function setAudio(x,role,scene){
 }
 function cue(k,scene=id,elapsed=0){
  silentSpeech()
- if(!k||!auto||wire||tools.open)return
+ if(!k||!auto||wire||tools.open||bench.take)return
  if(k!=='xun'&&(!tune.voiceOn||!tune.narration))return
  if(useChinese()&&k!=='xun'){
   if(elapsed<.24)saySystem(scene)
@@ -130,7 +130,7 @@ function show(n,direct=false,elapsed=0,preserveWind=false){
   wind.prepare().then(()=>{if(token===run&&auto&&!tools.open)show(n,direct,elapsed)})
   return
  }
- const prev=id,alreadyPrompted=!direct&&n===10&&prev===9&&(manual||live)&&wind.waiting()
+ const prev=id,alreadyPrompted=!direct&&n===10&&prev===9&&manual&&wind.waiting()
  id=n;sceneOffset=elapsed
  if(isTraining(n)&&!preserveWind){
   if((n===9&&prev===10||n===10&&prev===9)&&!direct)wind.turn(n===10)
@@ -145,15 +145,16 @@ function show(n,direct=false,elapsed=0,preserveWind=false){
  draw()
  if(!auto)return
  if(n===5||n===7)reply(n,key,thinkingTime(n),elapsed)
- else if(!alreadyPrompted&&(n!==10||!live))cue(key,n,elapsed)
+ else if(!alreadyPrompted)cue(key,n,elapsed)
  if(n===4||n===6||n===20)typeReply($('.quote'),run,elapsed)
  if(n===2||n===8)wind.prepare()
  syncDevice(n)
- if(((live||manual)&&isTraining(n))||(live&&[22,23].includes(n)))return
+ if(manual&&isTraining(n))return
  const token=run
  if(stageLength)alarm=setTimeout(()=>{if(token===run&&!tools.open)advance(n)},Math.max(20,(stageLength-elapsed)*1000))
 }
 function finishBreath(){
+ if(bench.take){bench.endTake(true);return}
  completed++
  if(finishSoon){show(11);return}
  if(completed>=tune.rounds){
@@ -164,7 +165,7 @@ function finishBreath(){
 }
 function advance(n){
  if(!auto||n!==id||tools.open)return
- if(loopMode==='single'&&totalTime(n)&&(!(live||manual)||![9,10,22,23].includes(n))){show(n,true);return}
+ if(loopMode==='single'&&totalTime(n)&&(!manual||!isTraining(n))){show(n,true);return}
  if(n===10){finishBreath();return}
  const next={2:quiet?8:3,3:4,4:5,5:6,6:7,7:8,8:9,9:10,11:12,12:13,13:14,14:15,19:8,20:5,21:9,22:9,23:completed?11:24,24:1}
  if(next[n]){
@@ -180,7 +181,7 @@ function holdPlayer(){
  const page=preparing||id
  const elapsed=preparing?0:auto?Math.max(0,(performance.now()-stageStart)/1000):sceneOffset
  holdMark={page,elapsed,total:totalTime(page),playing:auto,sound:!!bg&&!bg.paused,
-  style:design+tune.shape,lang:zh,waiting:!!preparing,mode:live?'sensor':manual?'finger':'timed',
+  style:design+tune.shape,lang:zh,waiting:!!preparing,mode:manual?'finger':'timed',
   stageRound:round}
  $('session-review')?.pause()
  clearScene();wind.stop();bg?.pause();dropFinger();endSceneLink()
@@ -200,7 +201,7 @@ function resumePlayer(){
  round=bound(mark.stageRound,1,tune.rounds);completed=round-1
  if(n>=11&&n<=15)completed=tune.rounds
  auto=true
- if(((live||manual)||mark.modeChanged)&&isTraining(n)){show(9,true);return}
+ if((manual||mark.modeChanged)&&isTraining(n)){show(9,true);return}
  const at=mark.total?bound(mark.elapsed/mark.total,0,.999)*totalTime(n):0
  show(n,true,at,isTraining(n)&&n===id&&!mark.waiting&&!mark.changed&&mark.style===design+tune.shape&&mark.total===totalTime(n))
 }

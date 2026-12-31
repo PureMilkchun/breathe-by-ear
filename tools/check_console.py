@@ -41,7 +41,7 @@ def open_app(browser, apk, width, height, look="C", lang="en"):
     """)
     page.goto(origin + "index.html")
     page.set_default_timeout(7500)
-    assert page.evaluate("id===1&&!tools.open&&!watched&&!live&&!manual&&!grants"), errors
+    assert page.evaluate("id===1&&!tools.open&&!watched&&!manual&&!grants"), errors
     return page, errors
 
 
@@ -70,8 +70,11 @@ def layout(browser, apk):
         wait_for(p, "tools.open", timeout=3000)
         p.mouse.up()
         assert ev("$('#screen').inert&&$('#tools').tagName==='DIV'")
+        assert p.locator('[data-tool]').count() == 5
+        p.locator('.appMore').tap()
+        p.locator('[data-tab="0"]').tap()
         assert p.locator('[data-scene]').count() == 24
-        for tab in (0, 3, 1, 4, 2):
+        for tab in (0, 3, 4, 2, 1):
             p.locator(f"[data-tab='{tab}']").tap()
             if tab == 1:
                 ev("permitted=true;toggleLink();feed({left:[3,71],right:[2,0],level:-477,tick:4242})")
@@ -102,7 +105,7 @@ def scenes(browser, apk):
     tap = lambda s: p.locator(s).tap()
     wait = lambda s: wait_for(p, s, timeout=24000)
     for n in range(1, 25):
-        ev("panel()")
+        ev("panel(0)")
         tap(f'[data-scene="{n}"]')
         tap('#preview')
         assert ev(f"!tools.open&&!auto&&id==={n}&&!!$('#ui').children.length"), (n, errors)
@@ -112,10 +115,10 @@ def scenes(browser, apk):
     start = ev('run')
     p.wait_for_timeout(1450)
     assert ev(f"id===3&&run>{start}")
-    ev("panel();pickScene(5);scrub(55);playHere()")
+    ev("panel(0);pickScene(5);scrub(55);playHere()")
     assert ev("id===5&&auto&&!$('.thinking')")
     wait("id===6")
-    ev("panel();pickScene(9);setRound(1);scrub(24);playHere()")
+    ev("panel(0);pickScene(9);setRound(1);scrub(24);playHere()")
     wait("id===9&&auto&&round===2")
     wait("id===10&&auto&&round===2")
     wait("id===11&&completed===2")
@@ -135,7 +138,9 @@ def scenes(browser, apk):
     assert ev("wind.info()[2]") >= t-.05
     ev("panel(0);scrub(66);backPressed()")
     assert 3.9 <= ev("wind.info()[2]") <= 5.5
-    ev("panel(1);source('finger');startAt(9)")
+    ev("panel(0)")
+    tap("#holdMode")
+    ev("startAt(9)")
     wait("id===9&&manual&&auto")
     p.mouse.move(150, 470)
     p.mouse.down()
@@ -181,11 +186,11 @@ def preferences(browser, apk):
     tap('#sw-showClock')
     tap('#updateApp')
     assert ev("tune.shape===2&&tune.showClock&&updateCalls.length===1&&updateCalls[0]")
-    ev("updateReady('1.5.1')")
+    ev("updateReady('1.6.1')")
     assert ev("!$('#updateOffer').hidden&&updateCalls.length===1")
     tap('#updateOffer button:first-child')
-    assert ev("$('#updateOffer').hidden&&updateCalls[1][0]==='1.5.1'&&!updateCalls[1][1]")
-    ev("updateReady('1.5.1');panel(3);panel(2)")
+    assert ev("$('#updateOffer').hidden&&updateCalls[1][0]==='1.6.1'&&!updateCalls[1][1]")
+    ev("updateReady('1.6.1');panel(3);panel(2)")
     tap('#downloadApp')
     assert ev("updateCalls[2][1]&&$('#updateOffer').hidden&&updateCalls.length===3")
     tap('[data-save="1"]')
@@ -193,7 +198,7 @@ def preferences(browser, apk):
     tap('[data-load="1"]')
     assert ev("tune.rounds===4&&design==='E'&&zh&&tune.shape===2&&tune.showClock")
     p.reload()
-    assert ev("tune.rounds===4&&design==='E'&&zh&&tune.shape===2&&tune.showClock&&durations[10]===14.5&&!live&&!manual")
+    assert ev("tune.rounds===4&&design==='E'&&zh&&tune.shape===2&&tune.showClock&&durations[10]===14.5&&!manual")
     ev("panel(2);alter('hrvFirst',999);alter('hrvLast',112);alter('displayTime',5999);alter('displayCount',999);startAt(15)")
     for lang in ("zh", "en"):
         if lang == "en":
@@ -239,44 +244,41 @@ def preferences(browser, apk):
 def device(browser, apk):
     p, errors = open_app(browser, apk, 393, 852)
     ev = p.evaluate
-    ev("panel(1);permitted=true;toggleLink();feed();steadyLevel(34);testLED('steady')")
-    wait_for(p, "calls.length>=4")
+    ev("panel(1);permitted=true;toggleLink();feed();bench.go('light');bench.bright(34);bench.hold()")
+    wait_for(p,"calls.length>=4")
     assert ev("calls.at(-1)[2]===340&&testing&&watched")
-    ev("steadyLevel(71)")
-    wait_for(p, "calls.at(-1)[2]===710")
-    ev("offNow()")
+    ev("bench.bright(71)")
+    wait_for(p,"calls.at(-1)[2]===710")
+    ev("bench.cancel(true)")
     assert ev("calls.at(-1)[1]===0&&!testing&&!emitting")
-    ev("testLED('steady');panel(3)")
+    ev("bench.hold();panel(3)")
     assert ev("calls.at(-1)[1]===0&&!testing&&!emitting&&watched")
-    ev("panel(1);alter('floor',13);alter('ceiling',66);alter('gamma',1.6);calls=[];testLED()")
-    wait_for(p, "calls.length>10&&!testing",timeout=6900)
+    ev("panel(1);bench.go('sync');alter('floor',13);alter('ceiling',66);alter('gamma',1.6);calls=[];bench.quick()")
+    wait_for(p,"calls.length>10&&!testing",timeout=6900)
     assert ev("calls.slice(0,-1).every(p=>p[2]>=130&&p[2]<=660)&&Math.max(...calls.map(p=>p[2]))>=645")
     ev("panel(2);setTheme('E');language(true);panel(1)")
     assert ev("watched&&watches.length===1&&fresh()")
-    ev("decide('micMode',1);alter('gate',-40);alter('hysteresis',5);alter('attack',55);alter('arm',100);alter('release',200);source(true);startAt(9)")
-    wait_for(p, "id===9&&armed&&wind.prepared()",timeout=26000)
-    ev("feed({active:true,level:-540})")
+    ev("alter('t9',2);alter('t10',2);alter('rounds',3);setWave(true);bench.film()")
+    wait_for(p, "id===9&&auto&&wind.prepared()&&emitting",timeout=26000)
+    ev("feed({active:true,level:-250})")
     p.wait_for_timeout(380)
-    assert ev("id===9&&armed")
-    ev("feed({active:false,level:-330})")
-    wait_for(p, "id===10")
-    ev("feed({active:false,level:-425})")
+    assert ev("id===9&&auto&&!!$('#ui .signal')")
+    wait_for(p,"id===10")
+    ev("feed({active:false,level:-980})")
     p.wait_for_timeout(380)
     assert ev("id===10&&!completed")
-    ev("panel(0);feed({level:-700})")
+    ev("panel();feed({level:-700})")
     p.wait_for_timeout(520)
     assert ev("tools.open&&id===10&&!completed&&!emitting&&watched")
     ev("tools.close()")
-    wait_for(p, "id===9&&armed")
-    ev("feed({active:false,level:-310})")
-    wait_for(p, "id===10")
-    ev("feed({level:-570})")
-    wait_for(p, "id===9&&completed===1")
-    ev("panel(1);leaveScreen();returnToScreen();tools.close()")
-    assert ev("!live&&!watched&&!emitting&&!testing&&!auto")
-    assert not errors, errors
+    wait_for(p,"id===9&&completed===1")
+    ev("feed({},'lost')")
+    assert ev("!watched&&!emitting&&!testing&&auto&&!snapshot")
+    ev("leaveScreen();returnToScreen()")
+    assert ev("!auto&&id===1&&!watched")
+    assert not errors,errors
     p.close()
-    print("Steady light, curve, BLE retention, dB gate and pause OK",flush=True)
+    print("Steady light, curve, BLE retention, hands-free timing, disconnect and pause OK",flush=True)
 
 
 def rehearsal(browser, apk):
@@ -306,6 +308,8 @@ def rehearsal(browser, apk):
     tap('#watchBar')
     assert ev("holdMark.playing&&id===9&&$('#watchBar').hidden")
     capture(p, "paused")
+    tap('.appMore')
+    tap('[data-tab="0"]')
     tap('#finishRound')
     wait_for(p, "completed===1&&id===11",13000)
     ev("panel(2);panel(3);clearLines();panel(0);pickScene(4);preview()")
