@@ -71,7 +71,7 @@ def layout(browser, apk):
         p.mouse.up()
         assert ev("$('#screen').inert&&$('#tools').tagName==='DIV'")
         assert p.locator('[data-tool]').count() == 5
-        p.locator('.appMore').tap()
+        p.locator('.appMore:not(.shotEntry)').tap()
         p.locator('[data-tab="0"]').tap()
         assert p.locator('[data-scene]').count() == 24
         for tab in (0, 3, 4, 2, 1):
@@ -308,7 +308,7 @@ def rehearsal(browser, apk):
     tap('#watchBar')
     assert ev("holdMark.playing&&id===9&&$('#watchBar').hidden")
     capture(p, "paused")
-    tap('.appMore')
+    tap('.appMore:not(.shotEntry)')
     tap('[data-tab="0"]')
     tap('#finishRound')
     wait_for(p, "completed===1&&id===11",13000)

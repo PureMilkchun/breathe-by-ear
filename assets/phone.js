@@ -8,7 +8,7 @@ let press,gesture,lastTap=-1000,fingerId=null
 function cancel(){clearTimeout(press);gesture=null}
 function dropFinger(){fingerId=null}
 addEventListener('pointerdown',e=>{
- if(!e.isPrimary||e.button!==0||tools.open||suspended||bench.take)return
+ if(shots.active||!e.isPrimary||e.button!==0||tools.open||suspended||bench.take)return
  cancel()
  if(e.composedPath().some(el=>el.matches?.('button,input,select,textarea')))return
  const x=e.clientX,y=e.clientY
@@ -45,6 +45,7 @@ for(const event of ['pointercancel','blur'])addEventListener(event,()=>{
 })
 document.addEventListener('contextmenu',e=>{if(!tools.open)e.preventDefault()})
 function backPressed(){
+ if(shots.active){shots.exit();return}
  if(bench.take){bench.endTake(false);return}
  if(tools.open)tools.close()
  else if(id===1&&!auto)window.Host?.leave()
@@ -53,6 +54,8 @@ function backPressed(){
 }
 let resumeAmbience=false
 function leaveScreen(){
+ if(shots.active)shots.exit()
+ else if(currentTab===5)shots.abort()
  if(bench.take)bench.endTake(false)
  stopAudition();suspendDevice();updateWatch()
  $('session-review')?.pause()

@@ -1,0 +1,145 @@
+"""Touch, navigation, cue and LED regressions using the actual APK and an in-memory BLE double."""
+from pathlib import Path
+import os
+from zipfile import ZipFile
+from playwright.sync_api import sync_playwright
+from check_console import open_app, wait_for
+from check_device import instrument
+
+def run(browser,apk,w,h,theme,lang):
+    p,errors=open_app(browser,apk,w,h,theme,lang)
+    ev=p.evaluate
+    def tap(s):
+        p.locator(s).tap()
+    def check(s):
+        assert ev(s), (s,errors,ev("[id,auto,tools.open,currentTab,shots.active,document.body.className,shots.linked,rgb.length,rgb.at(-1),commands.at(-1)]"))
+    def capture(name):
+        if os.getenv("XUN_SHOTS"):
+            p.screenshot(path=Path(os.environ["XUN_SHOTS"])/(theme+name+".png"))
+    def trigger():
+        p.touchscreen.tap(w-38,h-50)
+    def longpress(x,y,ms):
+        p.mouse.move(x,y)
+        p.mouse.down()
+        p.wait_for_timeout(ms)
+        p.mouse.up()
+    ev(instrument)
+    ev("""window.rgb=[];window.plans=[];
+    Host.colors=(t,k,i,v,a,b)=>{rgb.push([k,v,a,b]);Host.instrument(t,k,i,v)};
+    Host.program=(...a)=>plans.push(a);Host.timed=()=>{};
+    window.origMedia=HTMLMediaElement.prototype.play;
+    window.voices=[];
+    HTMLMediaElement.prototype.play=function(){voices.push(Object.keys(BEA_SOUNDS).find(k=>this.src.endsWith(BEA_SOUNDS[k])));return origMedia.call(this)};
+    window.savedLang=zh;applyPrefs({t9:1.5,t10:2,rounds:3,showMonitor:true});
+    manual=true;setMirror(false);setSkip(true);panel()""")
+    tap('#openShots')
+    check("tools.open&&currentTab===5&&!watched&&!grants&&document.querySelectorAll('[data-shot]').length===18")
+    check("$('#inside').scrollWidth<=$('#inside').clientWidth+1 && tools.scrollWidth<=innerWidth+1")
+    capture("list")
+    for cam,n in zip('ABCDE',[3,5,4,1,5]):
+        tap('[data-camera="'+cam+'"]')
+        check("document.querySelectorAll('[data-shot]').length==="+str(n))
+    tap('[data-camera="all"]')
+    tap('#shotOptions summary')
+    check("$('#inside').scrollWidth<=$('#inside').clientWidth+1")
+    capture("settings")
+    tap('#shotOptions summary')
+    # Arm without a connection. No autoplay. No visible watch/control overlay.
+    tap('[data-shot="3"]')
+    check("id===2&&!auto&&shots.active&&!shots.linked&&!tools.open&&$('#watchBar').hidden&&voices.length===0")
+    p.touchscreen.tap(w//2,h//2)
+    check("$('#shotMask').dataset.state==='ready'")
+    trigger()
+    check("$('#shotMask').dataset.state==='delay'&&voices.length===0")
+    longpress(w-40,h-50,820)
+    check("$('#shotMask').dataset.state==='ready'")
+    p.wait_for_timeout(1330)
+    check("voices.length===0&&!commands.length")
+    longpress(w//2,59,1120)
+    check("currentTab===5&&!shots.active&&tools.open&&$('#repeatShot')!==null")
+    tap('.shotWait button:first-of-type')
+    for i in [14,15,16]:
+        tap('[data-shot="%d"]'%i)
+        check("$('#shotMask').classList.contains('dark')&&!auto")
+        trigger()
+        ev("backPressed()")
+    ev("""permitted=true;msg='online';f={boot:410,rgb:true,clock:true,extended:true,program:true,liveLight:true,left:[3,68],right:[1,0]};""")
+    tap('#shotConnect')
+    wait_for(p,"fresh()")
+    for i in [1,2,3,4,5,6,7,8,9,10,11,12,13,17,18]:
+        ev("voices.length=0;rgb.length=0")
+        tap('[data-shot="%d"]'%i)
+        wait_for(p,'shots.active',22000)
+        p.wait_for_timeout(260)
+        check("!tools.open&&!auto&&shots.linked&&!manual&&mirror&&zh===false&&$('#shotMask').dataset.state==='ready'")
+        check("voices.length===0 && $('#watchBar').hidden")
+        if i in (1,2,3,4):
+            check("rgb.some(c=>c[0]===5&&c[1]===300)")
+        if i in (9,10):
+            check("id===10&&rgb.some(c=>c[0]===5&&c[1]===1000)")
+        if i==13:
+            p.wait_for_timeout(1600)
+            check("id===15&&shots.shortReview")
+            capture("13")
+        if i==2:
+            p.touchscreen.tap(w//2,round(h*.47))
+            wait_for(p,"!$('#tapIcon')",1400)
+            xy=ev("(()=>{let r=$('#ui .action').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
+            p.touchscreen.tap(*xy)
+        else:
+            trigger()
+        p.wait_for_timeout(150)
+        if i in (2,3,4,5,7,8,9,10,12):
+            expected={2:"hold",3:"hold",4:"shotThumbs",5:"shotAsk",7:"in2",8:"in2",9:"out2",10:"out2",12:"xun"}[i]
+            check("voices.join(',')==='"+expected+"'")
+        if i in (1,6,13,17,18):
+            check("voices.length===0")
+        if i in (7,8,18):
+            check("id===9&&auto")
+            if i==18:check("$('#shotMask').classList.contains('dark')")
+            p.touchscreen.tap(w//2,h//2)
+            check("id===9&&auto")
+            wait_for(p,"id===10&&auto")
+            wait_for(p,"id===11&&!auto")
+            check("rgb.some(c=>c[0]===1&&c[1]>0)&&rgb.some(c=>c[0]===2&&c[1]>0)&&commands.at(-1)[1]===0")
+            if i!=18:check("voices.join(',')==='in2,out2'")
+            else:check("voices.length===0")
+        if i==11:
+            wait_for(p,"id===12&&voices[0]==='shotEar'")
+        if i==17:
+            wait_for(p,"$('#rateLeft').textContent.includes('68')")
+            p.wait_for_timeout(700)
+            capture('17')
+            ev("ageMs=500")
+            wait_for(p,"!$('#rateLeft').textContent.includes('68')")
+            ev("ageMs=0")
+            wait_for(p,"fresh()")
+        ev('backPressed()')
+        check("tools.open&&currentTab===5&&!shots.active&&zh===savedLang&&manual&&!mirror&&tune.showMonitor&&id===1")
+        assert not errors,errors
+        print(theme,lang,i,"OK",flush=True)
+    # Standalone program must contain just one round.
+    ev("bench.setLive(false);shots.set('audio',false);shots.set('fullSide',true);shots.set('english',false);shots.arm(9)")
+    wait_for(p,"shots.active")
+    check("zh&&id===9&&!auto")
+    trigger()
+    check("plans.length===1&&plans[0][7]===1")
+    wait_for(p,"id===10&&auto")
+    wait_for(p,"id===11&&!auto")
+    check("plans.length===1")
+    ev("backPressed();shots.arm(3)")
+    trigger()
+    ev("leaveScreen()")
+    check("!watched&&!auto&&!shots.active&&tools.open&&currentTab===5")
+    ev('returnToScreen();tools.close()')
+    check("!tools.open&&id===1&&zh===savedLang&&manual&&!mirror&&tune.showMonitor")
+    assert not errors,errors
+    p.close()
+
+if __name__=="__main__":
+    with ZipFile(Path(__file__).resolve().parents[1]/"build/BreatheByEar.apk") as apk,sync_playwright() as pw:
+        b=pw.chromium.launch(args=["--enable-unsafe-swiftshader","--autoplay-policy=no-user-gesture-required"])
+        for args in [(393,873,"C","zh"),(320,640,"E","en")]:
+            run(b,apk,*args)
+        b.close()
+        print("All shot tests passed")

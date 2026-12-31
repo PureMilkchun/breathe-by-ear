@@ -2,6 +2,7 @@
 // Keep the sample measurements separate from microphone and lighting events.
 customElements.define('session-review',class extends HTMLElement {
  connectedCallback(){
+  const onSet=shots.active
   const root=this.shadowRoot || this.attachShadow({mode:'open'})
   const $=selector=>root.querySelector(selector)
   root.innerHTML=`<style>
@@ -63,7 +64,7 @@ button:active{transform:scale(.964)}button:focus-visible{outline:3px solid #b467
 <main class="${design}">
 <div id="art"></div><div class="light"></div><div class="wash"></div>
 <div class="brand">${brand}<span data-t="brand"></span></div>
-<section class="summary show">
+<section class="summary ${onSet?'':'show'}">
 <div class="heading"><h1 data-t="title"></h1><p data-t="copy"></p></div>
 <div class="film"><div class="mist"></div><canvas aria-hidden="true" id="silk" width="1170" height="690"></canvas></div>
 <button class="listen" id="listen"><svg viewBox="0 0 20 20"><path id="symbol"/></svg><span id="playText"></span><span class="stamp">0:11</span></button>
@@ -80,10 +81,11 @@ button:active{transform:scale(.964)}button:focus-visible{outline:3px solid #b467
 <div class="demo" data-t="demo"></div></main>`
   $('#art').style.backgroundImage='url("'+files[design+'4']+'")'
   const motion=matchMedia('(prefers-reduced-motion:reduce)'),lotus=design==='E'
-  const ctx=$('#silk').getContext('2d')
+  const ctx=$('#silk').getContext('2d',onSet?{willReadFrequently:true}:undefined)
+  if(onSet)$('.light').style.animation='none'
   const audio=sample('xun')
   audio.volume=tune.xunOn?tune.replay/100:0
-  const count=tune.displayCount,seconds=tune.displayTime
+  const count=shots.shortReview?3:tune.displayCount,seconds=shots.shortReview?60:tune.displayTime
   const rate=+(count*60/seconds).toFixed(1)
   const stats=root.querySelectorAll('.value')
   stats[0].firstChild.nodeValue=String(count)
@@ -205,9 +207,11 @@ button:active{transform:scale(.964)}button:focus-visible{outline:3px solid #b467
    }
    if((!motion.matches&&!freeze)||!audio.paused)start()
   }
-  function start(){if(!raf)raf=requestAnimationFrame(frame)}
+  function start(){if(!onSet&&!raf)raf=requestAnimationFrame(frame)}
   update()
-  start()
+  // Hold the complete card from the first frame. It is a stationary insert.
+  if(onSet)draw(4.8,0)
+  else start()
  }
  disconnectedCallback(){this.cleanup?.()}
 })

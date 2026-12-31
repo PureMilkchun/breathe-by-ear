@@ -63,6 +63,8 @@ function checkUpdate(){
  else textAt('#updateState','请在安卓 App 内检查 · Open the Android app')
 }
 function panel(tab=1){
+ if(shots.active){shots.exit();return}
+ if(currentTab===5)shots.closeList()
  if(bench.take){bench.endTake(false);return}
  const opening=!tools.open
  if(opening){
@@ -80,6 +82,7 @@ function panel(tab=1){
  const version=window.Host?.version?.()||'preview'
  tools.dataset.release=version
  if(tab===1){bench.open(opening);return}
+ if(tab===5){panelOpen=true;shots.open();return}
  tools.innerHTML=`<div class="consoleTop"><div class="rail">
   <button id="close" aria-label="返回 · Return" onclick="tools.close()">${back}</button>
   <div><strong>拍摄设置 <em>App</em></strong><span id="consoleState"></span></div>
@@ -101,6 +104,7 @@ function panel(tab=1){
  box.scrollTop=viewScroll[tab]||0
 }
 function updateTop(){
+ if(currentTab===5){shots.paint();return}
  if(currentTab===1)return
  if(!tools.open||!holdMark)return
  textAt('#consoleState',pad(holdMark.page)+' '+cn[holdMark.page-1]+' · '+(holdMark.playing?'已暂停  Paused':'预览  Preview'))
@@ -111,6 +115,7 @@ function updateTop(){
  if(d){d.dataset.state=fresh()?'on':watched?'wait':'off';d.title=linkNames[response]||''}
 }
 function dismiss(resume){
+ if(currentTab===5)shots.closeList()
  if(!tools.open)return
  if(tools.contains(document.activeElement))document.activeElement.blur()
  cancel();stopAudition();deviceTab(-1);closeConfirm()
@@ -156,7 +161,7 @@ function updateTotals(){
 function setSkip(value){tapSkip=value;localStorage.tapSkip=+value}
 const actionGroup=(keys,title,en)=>head(title,en)+`<div class="stageGrid">${keys.map(n=>`<button data-scene="${n}" aria-pressed="${selected===n}" onclick="pickScene(${n})"><span>${pad(n)}</span><div>${bi(cn[n-1],labels[n-1])}</div></button>`).join('')}</div>`
 function renderFlow(box){
- box.innerHTML=`<div class="now" id="nowScreen"></div>`+
+ box.innerHTML='<button class="shotFromFlow" onclick="panel(5)">现场拍摄 · Shots　01 – 18　›</button>'+`<div class="now" id="nowScreen"></div>`+
   seg(option(bi('先聊一会','Check in'),'quickStart(false)'),option(bi('直接呼吸','Just breathe'),'quickStart(true)'),option(bi('循环练习','Loop breaths'),"startAt(9,'cycle',0)",false,'id="repeatSet"'))+
   flag(duo('单击跳过','Tap to skip'),'setSkip(this.checked)',tapSkip,'tapSkip')+
   flag(duo('按住画面模拟吹气','Hold to blow'),"source(this.checked?'finger':false);refreshSelection()",manual,'holdMode')+
@@ -345,14 +350,17 @@ function stopAudition(){
 function levelAudition(){
  if(!clip)return
  if(['rain','ocean'].includes(activeClip))clip.volume=tune.ambient/100
- else setAudio(clip,activeClip,clipStage[clips.indexOf(activeClip)])
+ else {
+  setAudio(clip,activeClip,clipStage[clips.indexOf(activeClip)])
+  if(activeClip.startsWith('shot'))clip.playbackRate=1
+ }
 }
 function audition(k){
  const same=activeClip===k
  stopAudition()
  if(same||!tools.open||suspended)return
  const idx=clips.indexOf(k)
- if(((idx>=0||k==='welcome'||k==='quiet')&&(!tune.voiceOn||!tune.narration))||(k==='xun'&&(!tune.xunOn||!tune.replay))||(['rain','ocean'].includes(k)&&!tune.ambient)){
+ if(((idx>=0||k==='welcome'||k==='quiet'||k.startsWith('shot'))&&(!tune.voiceOn||!tune.narration))||(k==='xun'&&(!tune.xunOn||!tune.replay))||(['rain','ocean'].includes(k)&&!tune.ambient)){
   notifyConsole('此声道已静音 · Channel muted');return
  }
  activeClip=k
@@ -386,7 +394,9 @@ function renderAudio(box){
  boxOf(sw('xunOn','播放埙声','Playback on'),numeric('replay','埙声音量','Xun volume','%'))+
  head('逐条试听','Audition',option('停止 · Stop','stopAudition()'))+
  `<div class="audioGrid">${clips.map((k,i)=>listenBtn(k,cn[clipStage[i]-1]+(isTraining(clipStage[i])?' '+k.slice(-1):''),labels[clipStage[i]-1])).join('')}${listenBtn('xun','埙声','Xun')}</div>`+
- seg(listenBtn('welcome','开场 · 英文','Welcome'),listenBtn('quiet','静息 · 英文','Quiet'))+help('试听不推进演示。切换调试页会停止试听。','Auditions stop when you leave this tab.')
+ seg(listenBtn('welcome','开场 · 英文','Welcome'),listenBtn('quiet','静息 · 英文','Quiet'))+
+ head('拍摄短句 · 英文','Shot cues')+
+ seg(listenBtn('shotThumbs','04 拇指','Thumbs'),listenBtn('shotAsk','05 提问','Question'),listenBtn('shotEar','11 贴耳','To ear'))+help('试听不推进演示。切换调试页会停止试听。','Auditions stop when you leave this tab.')
 }
 function addShortcuts(tab){
  const shortcuts={
@@ -432,7 +442,7 @@ let watchTimer=0
 function updateWatch(){
  const watch=$('#watchBar')
  clearInterval(watchTimer);watchTimer=0
- watch.hidden=tools.open||suspended||!tune.showMonitor
+ watch.hidden=tools.open||suspended||shots.active||!tune.showMonitor
  document.body.classList.toggle('monitoring',!watch.hidden)
  if(watch.hidden)return
  function drawWatch(){

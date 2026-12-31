@@ -34,6 +34,7 @@ const bench=(()=>{
   tools.innerHTML=`<div class="hwHead"><div class="rail">
     <button id="close" onclick="tools.close()" aria-label="返回 · Back">${back}</button>
     <strong>硬件测试 <em>Hardware</em></strong>
+    <button class="appMore shotEntry" id="openShots" onclick="panel(5)">拍摄 <small>Shots</small></button>
     <button class="appMore" onclick="panel(2)">App 设置 <small>Settings</small></button></div>
    <div class="btBar"><span class="btIcon">${iconBt}</span><div><b id="unitName">Lull-0617</b><span id="connection" role="status"></span></div><button id="testLink" onclick="toggleLink()">连接</button></div>
    </div>
@@ -160,11 +161,11 @@ const bench=(()=>{
  }
  // The initial lead is shared by both clocks. Normal phase changes send nothing.
  function prepareRun(n,elapsed){
-  if(!canRun()||live()||manual||loopMode==='single'||(!holdTake&&!mirror))return 0
+  if((shots.active&&!shots.linked)||!canRun()||live()||manual||loopMode==='single'||(!holdTake&&!mirror))return 0
   const r=holdTake?command:mirrorPhase
   if(!r||r.plan)return 0
   const lead=n===9&&elapsed===0?500:0
-  schedule(r,43,n===9?1:2,Math.round(elapsed*1000)-lead,holdTake?1:tune.rounds-round+1)
+  schedule(r,43,n===9?1:2,Math.round(elapsed*1000)-lead,holdTake||shots.active?1:tune.rounds-round+1)
   if(!holdTake)emitting=true
   return lead
  }
@@ -205,7 +206,7 @@ const bench=(()=>{
  function clockMirror(out,dt,span,power){
   if(!clockReady()||live())return false
   if(canRun()&&loopMode!=='single'){
-   if(!mirrorPhase.plan)schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),tune.rounds-round+1)
+   if(!mirrorPhase.plan)schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),shots.active?1:tune.rounds-round+1)
    return true
   }
   timed(mirrorPhase,out?2:1,span,dt,1,curve(power));return true
@@ -378,6 +379,7 @@ const bench=(()=>{
   if(!enhanced()||x[0]>300)return
   const at=now-x[0]
   if(x[1]===1){
+   if(shots.active)shots.trace(x,at)
    if(!isOpen()||page!=='pulse'||x.length!==10||pulseRows.at(-1)?.seq===x[2])return
    pulseRows.push({at,seq:x[2],mask:x[3],left:x.slice(4,7),right:x.slice(7,10)})
    if(pulseRows.length>125)pulseRows.shift()
@@ -581,6 +583,13 @@ const bench=(()=>{
   if(page==='mic')paintMic(redraw)
   if(page==='audio')paintSound()
  }
- return {setLive,live,prepareRun,atPhase,solo,clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
+ function shotLamp(v){
+  if(!ready())return
+  const id=serial()
+  if(enhanced())action(v>0?5:0,id,v)
+  else window.Host.phase(ticket,v>0?1:0,v)
+ }
+ function shotWave(){if(enhanced())action(33,serial())}
+ return {shotLamp,shotWave,figure,lampIssue,fwText,setLive,live,prepareRun,atPhase,solo,clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
   changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

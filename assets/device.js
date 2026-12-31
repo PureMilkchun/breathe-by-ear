@@ -104,6 +104,7 @@ function lampPower(out,p){
 function sendPhase(out,dt,span,power){
  power=lampPower(out,power)
  if(bench.take){bench.drive(out,curve(power),dt,span);return}
+ if(shots.active&&!shots.linked)return
  if(tools.open||!mirror||!auto||suspended||!watched||![9,10].includes(id)||!['online','stale'].includes(response))return
  const now=performance.now()
  if(sent&&now-sent<40)return
@@ -126,7 +127,7 @@ function clearReading(keepSchedule=false){
 // during replays and between takes until explicitly closed or backgrounded.
 function endSceneLink(){stopTest();endMirror()}
 function closeBoard(reason='idle'){
- bench.linkDown()
+ shots.disconnect();bench.linkDown()
  if(watched||reason!==response)logBoard(linkNames[reason])
  pendingBLE=false
  endSceneLink()
@@ -204,6 +205,6 @@ function pollBoard(key){
   for(const x of data.extra||[])bench.receive(x,now)
   if(data.samples.length)updateMeter()
  }
- bench.tick(now)
+ bench.tick(now);shots.tick(now)
  paintLink()
 }
