@@ -95,7 +95,9 @@ final class BleLink {
   if(current!=null&&scanner!=null)try{scanner.stopScan(current);}catch(RuntimeException ignored){}
   scanner=null;
  }
+ private int soloToken;
  private void release(){
+  soloToken=0;
   generation++;cancelTimeout();io.removeCallbacks(pump);
   stopScan();
   BluetoothGatt old=gatt;
@@ -279,6 +281,25 @@ final class BleLink {
   }catch(RuntimeException e){problem(e);}
  }
 
+ void program(int key,int kind,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
+  long at=now();
+  io.post(()->{
+   if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.program())return;
+   long t=now();
+   if(t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS)return;
+   try{lights.timed(Xun.program(kind,op,id,up,down,offset,cycles,a,b,lo,hi,gamma),at);}
+   catch(IllegalArgumentException bad){return;}
+   soloToken=kind==45?id:0;
+   if(!lights.busy()&&lights.waitMs(t)==0)drain();
+  });
+ }
+ // Only the explicitly armed one-breath test can detach without STOP.
+ void detach(int key,int id){
+  io.post(()->{
+   if(key!=ticket||!requested||closing||!subscribed||id==0||soloToken!=id)return;
+   requested=false;finishClose();
+  });
+ }
  void timed(int key,int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
   long at=now();
   io.post(()->{
@@ -336,7 +357,7 @@ final class BleLink {
    try{
     boolean ok;
     writeAt=t;
-    int type=frame[0]==0x2a||frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
+    int type=frame.length==20||frame[0]==0x2a||frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
     if(Build.VERSION.SDK_INT>=33)ok=gatt.writeCharacteristic(lamp,frame,type)==BluetoothStatusCodes.SUCCESS;
     else{lamp.setWriteType(type);lamp.setValue(frame);ok=gatt.writeCharacteristic(lamp);}
     if(!ok){lights.complete(false);lost();return;}

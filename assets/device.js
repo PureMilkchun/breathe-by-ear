@@ -110,8 +110,9 @@ function endMirror(){
  if(emitting&&watched)window.Host?.phase(ticket,0,0)
  sent=0;emitting=false
 }
-function clearReading(){
- bench.resetClock()
+function clearReading(keepSchedule=false){
+ // Late sensor notifications do not invalidate a running board timer.
+ if(!keepSchedule)bench.resetClock()
  bench.clearTelemetry(); snapshot=null;signalAt=0;levels=[];updateMeter()
 }
 // A scene change only ends its light output. Keep the link during a session,
@@ -160,7 +161,7 @@ function paintLink(){
  if(panelOpen&&tools.open)bench.paint()
 }
 function sensorFrame(f,t){
- if(f.reset){bench.lost();clearReading()}
+ if(f.reset){bench.lost();clearReading(f.boot===streamBoot)}
  if(streamSeq!==null){
   if(f.boot!=null&&streamBoot!=null&&f.boot!==streamBoot){restarts++;logBoard('设备重启 · Restart')}
   else{const gap=(f.seq-streamSeq+65536)%65536;if(gap>1&&gap<32768)droppedFrames+=gap-1}
@@ -183,12 +184,13 @@ function pollBoard(key){
  if(failed.has(data.state)){closeBoard(data.state);return}
  if(data.state!==response)logBoard(linkNames[data.state]||linkNames.idle)
  if(data.light==='error'&&delivery!==data.light)logBoard('发送失败 · Send failed')
+ if(!['online','stale'].includes(data.state))bench.resetClock()
  response=data.state;delivery=data.light
  // First GL compilation can block the WebView. The native queue discards old frames.
  // A current frame from the same uninterrupted BLE session is still usable.
  const current=data.samples.some(([age])=>age<=300)
  if(response!=='online'||!current&&(data.skipped||snapshot&&now-signalAt>300)){
-  if(snapshot||testing||bench.take){bench.lost();clearReading()}
+  if(snapshot||testing||bench.take){bench.lost();clearReading(response==='online'||response==='stale')}
  }
  if(response==='online'){
   for(const [age,f] of data.samples)if(age<=300)sensorFrame(f,now-age)

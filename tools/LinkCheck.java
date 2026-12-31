@@ -24,6 +24,24 @@ public final class LinkCheck {
   catch(IllegalArgumentException expected){}
  }
  static void expected(byte[] b,String value){check(Arrays.equals(b,hex(value)));}
+ static void checkProgram(){
+  Xun x=new Xun();
+  x.next(frame(1,1,1,0xa8),10);check(x.clock()&&!x.program());
+  x.next(frame(2,41,1,0xac),50);check(x.program());
+  byte[] plan=Xun.program(43,1,1,8000,12000,-500,3,0x123456,0xff0011,0,100,20);
+  expected(plan,"2b 01 0100 a00f 7017 06ff 123456 ff0011 00 64 14 03");
+  LightSender sender=new LightSender();sender.timed(plan,100);
+  expected(sender.take(120),"2b 01 0100 a00f 7017 10ff 123456 ff0011 00 64 14 03");
+  sender.complete(true);
+  check(sender.take(200)==null&&sender.take(350)==null&&sender.take(1200)==null);
+  byte[] solo=Xun.program(45,1,11,6000,8000,0,1,1,2,0,80,20);
+  sender.timed(solo,2000);check(sender.take(2010)[8]==0);sender.complete(true);
+  sender.timed(solo,3000);sender.offer(0,3,0,3001);
+  check(sender.take(3001)[1]==0);sender.complete(true);check(sender.take(3150)==null);
+  try{Xun.program(45,1,2,60000,8000,0,1,1,2,0,80,20);throw new AssertionError();}
+  catch(IllegalArgumentException expected){}
+  System.out.println("02.10 program, single submission, lead, bounds, offline and stop OK");
+ }
  static void checkDecoder(){
   Xun reader=new Xun();
   byte[] raw=hex("01 00 32 00 71 D1 00 00 59 FD FF FF 00 00 00 00 EF 56 86 90");
@@ -51,7 +69,10 @@ public final class LinkCheck {
    b[10]=(byte)i;b[11]=3;
    f=reader.next(b,2600+40L*i);
    check(!f.reset&&f.left==(i>4?-1:i)&&f.leftBpm==(i==3?72:0)&&f.rightBpm==129);
-   check(f.json().contains("\"flags\":"+(i&7)+",\"active\":"+((i&4)!=0)));
+   // Extended assemblies reserve bit 2 for a plan, legacy sensors use it for blowing.
+   boolean legacy=(i&32)==0;
+   check(f.json().contains("\"flags\":"+(i&(legacy?7:3))+",\"active\":"+(legacy&&(i&4)!=0)));
+   check(f.json().contains("\"program\":"+((i&0xac)==0xac)));
   }
  }
  static void checkLights(){
@@ -175,7 +196,7 @@ public final class LinkCheck {
   }
  }
  public static void main(String[] args)throws Exception{
-  checkDecoder();checkLights();checkHardware();checkColors();checkClock();
+  checkDecoder();checkLights();checkHardware();checkColors();checkClock();checkProgram();
   System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
   if(args.length!=0){
    // Optional cross-check with bytes emitted by a peripheral implementation.

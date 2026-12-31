@@ -127,8 +127,16 @@ function show(n,direct=false,elapsed=0,preserveWind=false){
    banner.textContent=zh?'正在准备呼吸动画…':'Preparing the breathing scene…'
    $('#screen').append(banner)
   },240)
-  wind.prepare().then(()=>{if(token===run&&auto&&!tools.open)show(n,direct,elapsed)})
+  wind.prepare().then(()=>{if(token===run&&auto&&(!tools.open||bench.take))show(n,direct,elapsed)})
   return
+ }
+ if(auto&&isTraining(n)&&!manual){
+  const wait=bench.prepareRun(n,elapsed)
+  if(wait){
+   const token=run;preparing=n
+   alarm=setTimeout(()=>{if(token===run&&auto&&!suspended)show(n,direct,elapsed,preserveWind)},wait)
+   return
+  }
  }
  const prev=id,alreadyPrompted=!direct&&n===10&&prev===9&&manual&&wind.waiting()
  id=n;sceneOffset=elapsed
@@ -141,7 +149,7 @@ function show(n,direct=false,elapsed=0,preserveWind=false){
  if(n===12&&bg)bg.volume=tune.ambient*.0021875
  if(free(n)){auto=false;endSceneLink()}
  const key=cueId(n)
- stageStart=performance.now()-elapsed*1000;stageLength=totalTime(n)
+ stageStart=(auto&&isTraining(n)&&!manual?bench.atPhase(n):null)??(performance.now()-elapsed*1000);stageLength=totalTime(n)
  draw()
  if(!auto)return
  if(n===5||n===7)reply(n,key,thinkingTime(n),elapsed)
@@ -151,7 +159,7 @@ function show(n,direct=false,elapsed=0,preserveWind=false){
  syncDevice(n)
  if(manual&&isTraining(n))return
  const token=run
- if(stageLength)alarm=setTimeout(()=>{if(token===run&&!tools.open)advance(n)},Math.max(20,(stageLength-elapsed)*1000))
+ if(stageLength)alarm=setTimeout(()=>{if(token===run&&(!tools.open||bench.take))advance(n)},Math.max(20,stageStart+stageLength*1000-performance.now()))
 }
 function finishBreath(){
  if(bench.take){bench.endTake(true);return}
@@ -159,7 +167,7 @@ function finishBreath(){
  if(finishSoon){show(11);return}
  if(completed>=tune.rounds){
   if(loopMode!=='cycle'){show(11);return}
-  completed=0
+  completed=0;bench.resetClock()
  }
  round=completed+1;show(9)
 }

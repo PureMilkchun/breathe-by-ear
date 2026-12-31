@@ -51,7 +51,16 @@ final class LightSender {
    if(next==null||submitted>=0&&now-submitted<INTERVAL_MS)return null;
    if(now-freshAt>=Xun.FRESH_MS){next=null;return null;}
    v=next;
-   if(v.length==18&&v[0]==0x2a){
+   if(v.length==20){
+    next=null; // A run is queued once, never retransmitted by the pump.
+    if(v[0]!=45){
+     int pos=v[1]==1?4:6,span=(v[pos]&255)|((v[pos+1]&255)<<8);
+     int off=(v[8]&255)|((v[9]&255)<<8);
+     if(off>=65286)off-=65536;
+     off=Math.min(span,off+(int)((now-freshAt)/2));
+     v[8]=(byte)off;v[9]=(byte)(off>>>8);
+    }
+   }else if(v.length==18&&v[0]==0x2a){
     // Never auto-repeat a phase. The foreground owner renews its lease.
     next=null;
     int span=(v[4]&255)|((v[5]&255)<<8),elapsed=(v[6]&255)|((v[7]&255)<<8);

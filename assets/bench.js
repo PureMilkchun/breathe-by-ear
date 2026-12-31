@@ -27,7 +27,7 @@ const bench=(()=>{
  let volume=25,brightness=60,strip=5,streamTime=0,traceAt=0,boardNotice='',soundNote='',lastCheck=''
  let pulseRows=[], micRows=[],peak=null,lastDraw=0
  let lightAction=''
- const fwText=()=>ready()?(snapshot.clock?'02.9':snapshot.rgb?'02.8':snapshot.extended?'02.7':'02.6'):'BLE'
+ const fwText=()=>ready()?(snapshot.program?'02.10':snapshot.clock?'02.9':snapshot.rgb?'02.8':snapshot.extended?'02.7':'02.6'):'BLE'
  function open(opening){
   if(opening)page='sync'
   tools.classList.add('hardware')
@@ -71,6 +71,9 @@ const bench=(()=>{
     <button id="paceEdit" class="settingBtn" onclick="panel(3)"><span>吸气 ${durations[9]} 秒　吹气 ${durations[10]} 秒</span><em>调整 · Edit ›</em></button></div>
    <button id="syncColors" hidden onclick="bench.go('light')"></button>
    <button id="startFilm" class="film" onclick="bench.film()">开始同步练习 <small>Start guided breaths</small></button>
+   <div id="soloBox" hidden>
+   <button class="film" id="soloTest" onclick="bench.solo()">断蓝牙测一轮 <small>Offline test</small></button>
+   <p class="miniNote" id="soloNote"></p></div>
    <details class="moreInfo"><summary>连接详情 · Connection</summary>
     <div class="dataRow"><span>收到数据 <em>Frames</em></span><b id="hwStats"></b></div>
     <div class="dataRow"><span>数据间隔 <em>Age</em></span><b id="hwAge"></b></div>
@@ -141,7 +144,44 @@ const bench=(()=>{
  }
  // One clock per stage. Renew the same token, never stream brightness.
  const clockReady=()=>fresh()&&snapshot.clock&&stripColor.enabled()&&typeof window.Host?.timed==='function'
- let mirrorPhase={}
+ let mirrorPhase={},soloUntil=0
+ const canRun=()=>clockReady()&&snapshot.program&&typeof window.Host?.program==='function'
+ function schedule(r,kind,op,offset,count){
+  const t=time(),id=serial(),up=kind===44?2000:Math.round(durations[9]*1000),down=kind===44?2000:Math.round(durations[10]*1000)
+  r.plan={id,origin:t-offset-(op===2?up:0),up,down,first:round,count}
+  if(r.tx)r.tx.set(id,{t,op,local:true,program:true,confirmed:false})
+  window.Host.program(ticket,kind,op,id,up,down,offset,count,stripColor.pack(0),stripColor.pack(1),tune.floor,tune.ceiling,Math.round(20*tune.gamma))
+ }
+ // The initial lead is shared by both clocks. Normal phase changes send nothing.
+ function prepareRun(n,elapsed){
+  if(!canRun()||manual||loopMode==='single'||(!holdTake&&!mirror))return 0
+  const r=holdTake?command:mirrorPhase
+  if(!r||r.plan)return 0
+  const lead=n===9&&elapsed===0?500:0
+  schedule(r,43,n===9?1:2,Math.round(elapsed*1000)-lead,holdTake?1:tune.rounds-round+1)
+  if(!holdTake)emitting=true
+  return lead
+ }
+ function atPhase(n){
+  const p=(holdTake?command:mirrorPhase)?.plan
+  if(!p)return null
+  return p.origin+(round-p.first)*(p.up+p.down)+(n===10?p.up:0)
+ }
+ function solo(){
+  if(!canRun()||typeof window.Host.detach!=='function'||durations[9]+durations[10]>60||!measure('solo'))return
+  schedule(command,45,1,0,1);paint()
+ }
+ function detachSolo(r){
+  const id=r.plan.id
+  soloUntil=time()+500+r.plan.up+r.plan.down
+  testing=0;command=null
+  window.Host.detach(ticket,id)
+  clearInterval(poller);poller=0;watched=false;++ticket
+  clearReading();response='idle';delivery='idle'
+  logBoard('已收到单板准备回报 · Offline test armed')
+  paintLink()
+ }
+
  function timed(r,op,seconds,dt,profile,value){
   const t=time(),ms=Math.round(seconds*1000),offset=bound(Math.round(dt*1000),0,ms)
   const stamp=[ticket,snapshot.boot,op,ms,profile].join('/')
@@ -158,11 +198,16 @@ const bench=(()=>{
  }
  function clockMirror(out,dt,span,power){
   if(!clockReady())return false
+  if(canRun()&&loopMode!=='single'){
+   if(!mirrorPhase.plan)schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),tune.rounds-round+1)
+   return true
+  }
   timed(mirrorPhase,out?2:1,span,dt,1,curve(power));return true
  }
  function resetClock(){mirrorPhase={}}
  function quickStep(ms){
   const op=ms<2000?1:2,v=curve(.5-.5*Math.cos(Math.PI*ms/2000))
+  if(command.plan){command.mode=op;command.power=v;command.peak=Math.max(command.peak,v);return}
   if(clockReady())timed(command,op,2,ms/1000-(op-1)*2,0,v)
   else emit(op,v)
  }
@@ -181,6 +226,7 @@ const bench=(()=>{
  function quick(){
   if(command){cancel(true);return}
   if(!measure('quick'))return
+  if(canRun()){schedule(command,44,1,-500,1);command.begin=command.plan.origin}
   quickStep(0);paint()
  }
  function changed(){
@@ -202,6 +248,7 @@ const bench=(()=>{
  }
  function drive(out,value,dt,span){
   if(!holdTake||!command||preparing)return
+  if(command.plan){command.power=value;command.mode=out?2:1;command.peak=Math.max(command.peak,value);return}
   if(clockReady())timed(command,out?2:1,span,dt,1,value)
   else emit(out?2:1,value)
  }
@@ -349,7 +396,11 @@ const bench=(()=>{
   if(flags&(4|16)){cancel(false);return}
   if(ending&&token===ending.token&&mode===0&&mask===0&&value===0){result(true);return}
   const tx=r.tx.get(token)
-  if(!tx||tx.op!==mode||at<tx.t||(tx.local?token!==r.clock?.id:tx.value!==value))return
+  if(tx?.program){
+   if(at<tx.t||token!==r.plan.id)return
+   if(r.kind==='solo'){if(command===r&&mode===0&&!mask&&!value)detachSolo(r);return}
+   if(mode!==1&&mode!==2)return
+  }else if(!tx||tx.op!==mode||at<tx.t||(tx.local?token!==r.clock?.id:tx.value!==value))return
   if(!tx.local)r.tx.delete(token)
   if(!tx.confirmed){r.tts.push(Math.round(at-tx.t));tx.confirmed=true}
   r.rxAt=at;r.back=value;r.lit=mask;r.seen++
@@ -373,9 +424,11 @@ const bench=(()=>{
   if(ending&&time()>ending.deadline)result(false)
   if(command){
    const r=command,ms=t-r.begin
-   if(r.kind==='quick'){
+   if(r.kind==='solo'){
+    if(ms>1250){cancel(true);notice('未收到单板确认，已取消 · No acknowledgment')}
+   }else if(r.kind==='quick'){
     if(ms>=4000)finishTest(true)
-    else quickStep(ms)
+    else quickStep(Math.max(0,ms))
    }else if(r.kind==='lamp'){
     if(ms>=30000)finishTest(true)
     else emit(strip,stripColor.enabled()?1000:brightness*10)
@@ -471,15 +524,20 @@ const bench=(()=>{
   const showBack=ext&&r&&time()-r.rxAt<430
   const a=r?r.power:done?done.power:null,b=showBack?r.back:done?done.back:null
   const label=issue?'请检查灯带':!ok?'等待连接 · Connect':ending?'等待停灯回报…':r?(r.mode===2?'渐暗 · Fading':'渐亮 · Rising'):done?done.title:'准备对灯 · Ready'
-  textAt('#checkName',label)
+  const offline=soloUntil>time()&&!watched
+  const tooLong=durations[9]+durations[10]>60
+  $('#soloBox').hidden=!canRun()&&!offline
+  textAt('#soloNote',offline?'已请求断开。请看实物，约 '+Math.ceil((soloUntil-time())/1000)+' 秒后可重连。':tooLong?'单板测试限一轮 60 秒以内，请先缩短时长。':'自动断开，半秒后吸 '+durations[9]+' 秒、吹 '+durations[10]+' 秒。期间手机无法停灯，结束后重连。')
+  disabled('soloTest',!ok||!!r||issue||tooLong)
+  textAt('#checkName',offline?'单板测试 · Offline':r?.kind==='solo'?'等待单板确认…':label)
   textAt('#txLabel',done?.good?'手机峰值 · App':'手机发出 · App');textAt('#rxLabel',done?.good?'回传峰值 · Xun':'陶埙回传 · Xun')
   textAt('#appPower',pct(a));textAt('#boardPower',pct(b))
   $('#sendGlow').style.setProperty('--lit',done?0:(a||0)/1000)
   $('#recvGlow').style.setProperty('--lit',done?0:(b||0)/1000)
   const ms=r?r.tts.at(-1):done?done.ms:null
-  textAt('#checkReturn',clockReady()?'板端计时 · Local':done?.good?'已停灯 · 往返中位数':'指令往返 · Round trip')
+  textAt('#checkReturn',canRun()?(r||done?'启动至首帧 · 含 0.5 秒准备':'整段计时 · Local'):clockReady()?'板端计时 · Local':done?.good?'已停灯 · 往返中位数':'指令往返 · Round trip')
   textAt('#roundTrip',Number.isFinite(ms)?ms+' ms':'— ms')
-  textAt('#syncHint',issue||(!ok?'连接陶埙后，先看手机和实物能否一起亮暗。':r?ext?'右侧来自灯带驱动，实际亮度请看陶埙。':'看左侧和实物是否同步。02.6 无亮度回传。':done?done.msg:!ext?'02.6 只能目视对灯。升级 02.7 可看右侧回传。':clockReady()?'陶埙本地调光 · Board clock。先用 4 秒对灯，再按当前节奏试一轮。':'先用 4 秒对灯，再按当前节奏试一轮。'))
+  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，先看手机和实物能否一起亮暗。':r?ext?'右侧来自灯带驱动，实际亮度请看陶埙。':'看左侧和实物是否同步。02.6 无亮度回传。':done?done.msg:!ext?'02.6 只能目视对灯。升级 02.7 可看右侧回传。':canRun()?'整段只在开始时对时，途中由陶埙自行调光。':clockReady()?'陶埙本地调光 · Board clock。先用 4 秒对灯，再按当前节奏试一轮。':'先用 4 秒对灯，再按当前节奏试一轮。'))
   set('testLED',command?'停止测试':'快速对灯',command?'Stop':'4 s test')
   disabled('testLED',!ok||ending||!!issue&&!command)
   disabled('testTake',!ok||!!r||issue)
@@ -514,6 +572,6 @@ const bench=(()=>{
   if(page==='mic')paintMic(redraw)
   if(page==='audio')paintSound()
  }
- return {clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
+ return {prepareRun,atPhase,solo,clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
   changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

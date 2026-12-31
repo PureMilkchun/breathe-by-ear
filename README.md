@@ -8,6 +8,12 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 在 Android 11 或更新版本上打开安装包。首次打开默认英文和松石。首页右上角可切换中文。把手机放在面前，选好环境声，点「先聊一会儿」或「直接呼吸」。捧起陶埙后无需点按。演示时屏幕保持常亮。按系统返回键可回到首页。
 
+## 1.9.0 · 整段只对一次时间
+
+与 02.10 连接，在「同步」点「跟动画测一轮」或「开始同步练习」。两端共用提前约半秒的起点。手机发送一次时长、轮数、灯色和曲线，陶埙随后独立运行，直到这一组结束。连着蓝牙时仍有状态回传。手动暂停、跳过、重新开始或重连会停止或重新安排灯光。正常拍摄中断开连接会停灯。
+
+要单独排查灯光，选择「断蓝牙测一轮」。收到陶埙确认后手机会断开。陶埙等待半秒，再独立亮暗一次，结束后可重新连接。请先将吸吹总时长设在 60 秒以内。测试期间手机无法遥控停灯。
+
 ## 1.8.0 · 板端计时
 
 连接 02.9 后，「同步」页显示「板端计时 · Local」。快速对灯、跟动画测一轮和正式定时练习都由手机决定阶段与时长，陶埙本地计算每一步亮度。两侧继续分别显示手机目标和板端驱动回报。实际灯光请看实物。旧固件及临时手动模拟仍走逐次亮度指令。
@@ -51,6 +57,10 @@ The phone scans by service UUID only. The peripheral may advertise without a nam
 Notifications contain 20 bytes, little-endian, approximately every 40 ms. Version u8, flags u8 (flat, clipped, blowing, warm, masked in bits 0–4), sequence u16, tick u32, dBFS ×10 i16, left and right state u8 each, left and right bpm u16 each, boot u32. State 255 means absent. Only state 3 and a positive estimate show bpm. Duplicate and malformed notifications are discarded. Stale samples expire after 300 ms. In version 02.7 flag bit 5 marks the extension and bit 6 marks a missing mic sample. The app ignores legacy breath classifications. A new boot invalidates outstanding tests.
 
 Legacy light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
+
+### Firmware 02.10
+
+Extended RGB + clock devices with flag 0x04 support one 20-byte little-endian plan. Types 0x2B, 0x2C and 0x2D select a guided set, a four-second cosine check and an explicitly disconnected single take. Byte 1 is the first phase, 2–3 the nonzero ID, 4–7 the two durations in 2 ms units and 8–9 the first phase offset in the same units (65286–65535 encode a lead of up to 500 ms). Bytes 10–15 hold the two wire colors, 16–18 hold floor, ceiling and gamma × 20. Byte 19 counts remaining breaths including the current one. The board advances by elapsed time without renewals. OFF, USB priority and emergency stop still apply. Only an explicit offline test can start on disconnect, within two seconds of arming and limited to one cycle of at most 60 seconds. Old firmware retains the previous protocol.
 
 ### Firmware 02.9
 

@@ -33,6 +33,7 @@ addEventListener('pointerup',e=>{
  if(now-g.t>420||now-lastTap<260)return
  lastTap=now
  if(loopMode==='single')loopMode='flow'
+ if(isTraining(id))bench.resetClock()
  advance(id)
 })
 for(const event of ['pointercancel','blur'])addEventListener(event,()=>{

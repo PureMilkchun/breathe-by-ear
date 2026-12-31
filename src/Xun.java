@@ -30,8 +30,8 @@ final class Xun {
   static int hand(byte state){return state>=0&&state<=4?state:-1;}
   // This is built exclusively from local numeric and boolean primitives.
   String json(){
-   return "{\"clock\":"+(extended&&(flags&136)==136)+",\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
-    +",\"active\":"+((flags&4)!=0)+",\"warm\":"+(!extended&&(flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
+   return "{\"program\":"+(extended&&(flags&140)==140)+",\"clock\":"+(extended&&(flags&136)==136)+",\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&(extended?3:7))
+    +",\"active\":"+(!extended&&(flags&4)!=0)+",\"warm\":"+(!extended&&(flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
     +",\"extended\":"+extended+",\"mic\":"+mic+",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }
  }
@@ -60,6 +60,18 @@ final class Xun {
  boolean clock(){return rgb()&&(last.flags&8)!=0;}
  // 02.9: timestamps are 2 ms units. A repeated token is a watchdog
  // refresh or a late join, never a new brightness sample.
+ boolean program(){return clock()&&(last.flags&4)!=0;}
+ static byte[] program(int kind,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
+  int span=op==1?up:down;
+  if(kind<43||kind>45||up<1000||up>120000||down<1000||down>120000||
+     offset< -500||offset>span||cycles<1||cycles>99||
+     (kind==44&&(cycles!=1||op!=1||up!=2000||down!=2000))||
+     (kind==45&&(cycles!=1||op!=1||offset!=0||up+down>60000)))throw new IllegalArgumentException();
+  byte[] rgb=timed(op,id,span,0,a,b,lo,hi,gamma,1);
+  return ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).put((byte)kind)
+   .put((byte)op).putShort((short)id).putShort((short)(up/2)).putShort((short)(down/2))
+   .putShort((short)(offset/2)).put(rgb,8,9).put((byte)cycles).array();
+ }
  static byte[] timed(int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
   if((op!=1&&op!=2)||duration<1000||duration>120000||elapsed<0||elapsed>duration||
     lo<0||lo>=hi||hi>100||gamma20<8||gamma20>60||profile<0||profile>1)

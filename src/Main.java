@@ -106,6 +106,12 @@ public final class Main extends Activity {
      android.net.Uri.fromParts("package",getPackageName(),null)) : new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
    try{startActivity(i);}catch(ActivityNotFoundException e){js("settingsUnavailable()");}
   });}
+  @JavascriptInterface public void program(int key,int kind,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
+    if(foreground)board.program(key,kind,op,id,up,down,offset,cycles,a,b,lo,hi,gamma);
+   }
+  @JavascriptInterface public void detach(int key,int id){
+    if(foreground)board.detach(key,id);
+   }
   @JavascriptInterface public void timed(int key,int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
    if(foreground)board.timed(key,op,id,duration,elapsed,a,b,lo,hi,gamma20,profile);
   }
