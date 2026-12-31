@@ -10,24 +10,23 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import java.io.*;
 import java.util.*;
-import java.util.concurrent.*;
-import android.net.ConnectivityManager;
+import android.Manifest;
 import android.provider.Settings;
 
 public final class Main extends Activity {
  static final String ORIGIN="https://appassets.androidplatform.net/";
- static final String LAN="android.permission.ACCESS_LOCAL_NETWORK";
+ private static String[] requiredPermissions(){
+  return Build.VERSION.SDK_INT>=31?
+   new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT}:
+   new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+ }
  WebView web;
  TextToSpeech tts;
  volatile boolean chinese=false;
- private boolean foreground,asking;
- private WifiLan wifi;
- private LightSender light;
- private Xun stream;
+ private volatile boolean foreground;
+ private boolean asking;
+ private BleLink board;
  final Updater updates=new Updater(this);
- final ScheduledExecutorService sensor=Executors.newSingleThreadScheduledExecutor();
- ScheduledFuture<?> loop;
- int generation;
  void js(String s){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())web.evaluateJavascript(s,null);});}
  void immersive(){
   WindowInsetsController c=getWindow().getInsetsController();
@@ -35,9 +34,7 @@ public final class Main extends Activity {
  }
  public void onCreate(Bundle state){
   super.onCreate(state);
-  wifi=new WifiLan(getSystemService(ConnectivityManager.class));
-  light=new LightSender(wifi);
-  wifi.start();
+  board=new BleLink(this);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   getWindow().setDecorFitsSystemWindows(false);
   web=new WebView(this);
@@ -77,8 +74,8 @@ public final class Main extends Activity {
  public void onBackPressed(){js("backPressed()");}
  public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
  public void onResume(){super.onResume();foreground=true;web.onResume();js("window.returnToScreen?.()");updates.resume();}
- public void onStop(){foreground=false;light.off();js("leaveScreen()");cancelWatch();if(tts!=null)tts.stop();web.onPause();super.onStop();}
- public void onDestroy(){light.close(wifi::stop);cancelWatch();sensor.shutdownNow();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
+ public void onStop(){foreground=false;board.stop();js("window.leaveScreen?.()");if(tts!=null)tts.stop();web.onPause();super.onStop();}
+ public void onDestroy(){board.destroy();if(tts!=null){tts.shutdown();tts=null;}web.destroy();super.onDestroy();}
  public final class Bridge {
   @JavascriptInterface public String version(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
   @JavascriptInterface public void speak(String message){runOnUiThread(()->{
@@ -87,60 +84,39 @@ public final class Main extends Activity {
   });}
   @JavascriptInterface public boolean canSpeak(){return chinese;}
   @JavascriptInterface public void leave(){runOnUiThread(()->moveTaskToBack(true));}
-  @JavascriptInterface public boolean hasLAN(){return hasAccess();}
-  @JavascriptInterface public void enableLAN(){runOnUiThread(()->{
+  @JavascriptInterface public boolean hasBluetooth(){return hasAccess();}
+  @JavascriptInterface public void enableBluetooth(){runOnUiThread(()->{
    if(!foreground||asking)return;
-   if(hasAccess()){js("lanReady()");return;}
+   if(hasAccess()){js("bluetoothReady()");return;}
    asking=true;
-   requestPermissions(new String[]{LAN},18);
+   requestPermissions(requiredPermissions(),18);
   });}
   @JavascriptInterface public void settings(boolean permissions){runOnUiThread(()->{
    if(!foreground)return;
    Intent i=permissions ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-     android.net.Uri.fromParts("package",getPackageName(),null)) : new Intent(Settings.ACTION_WIFI_SETTINGS);
+     android.net.Uri.fromParts("package",getPackageName(),null)) : new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
    try{startActivity(i);}catch(ActivityNotFoundException e){js("settingsUnavailable()");}
   });}
-  @JavascriptInterface public void phase(String ip,int mode,int round,int length,int elapsed,int level){
-   if(hasAccess())runOnUiThread(()->{
-    if(foreground&&!isDestroyed())light.emit(ip,mode,round,length,elapsed,level);
-   });
+  @JavascriptInterface public void phase(int ticket,int mode,int level){
+   if(foreground)board.phase(ticket,mode,level);
   }
-  @JavascriptInterface public String sentState(){return light.status();}
-  @JavascriptInterface public void watch(String ip,int ticket){runOnUiThread(()->connect(ip,ticket));}
+  @JavascriptInterface public String readBoard(int ticket){return board.read(ticket);}
+  @JavascriptInterface public void watch(boolean enable,int ticket){runOnUiThread(()->{
+   if(!enable){board.stop();return;}
+   if(!foreground||isDestroyed())return;
+   if(!hasAccess()){js("permissionDenied()");return;}
+   board.start(ticket);
+  });}
   @JavascriptInterface public void update(boolean zh){runOnUiThread(()->updates.check(zh));}
  }
  private boolean hasAccess(){
-  return Build.VERSION.SDK_INT<37||checkSelfPermission(LAN)==PackageManager.PERMISSION_GRANTED;
- }
- void cancelWatch(){
-  generation++;
-  if(loop!=null)loop.cancel(false);
-  if(stream!=null)stream.cancel();
-  loop=null;stream=null;
- }
- void connect(String ip,int ticket){
-  cancelWatch();
-  if(!foreground||!Xun.allowed(ip))return;
-  if(!hasAccess()){js("permissionDenied()");return;}
-  int g=generation;
-  final Xun board=stream=new Xun(ip,wifi);
-  // One request at a time. Discard delayed results when the page, sensor
-  // source or address changes, even if a previous connection just recovered.
-  loop=sensor.scheduleWithFixedDelay(()->{
-   long then=SystemClock.elapsedRealtime();
-   String result=board.next();
-   runOnUiThread(()->{
-    if(foreground&&g==generation){
-     long delay=SystemClock.elapsedRealtime()-then;
-     js("boardRead("+ticket+","+result+","+delay+")");
-    }
-   });
-  },0,100,TimeUnit.MILLISECONDS);
+  for(String p:requiredPermissions())if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED)return false;
+  return true;
  }
  public void onRequestPermissionsResult(int code,String[] p,int[] result){
   super.onRequestPermissionsResult(code,p,result);
   if(code!=18)return;
   asking=false;
-  js(hasAccess()?"lanReady()":"permissionDenied()");
+  js(hasAccess()?"bluetoothReady()":"permissionDenied()");
  }
 }

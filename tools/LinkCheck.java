@@ -1,103 +1,106 @@
 package io.github.puremilkchun.breathe;
 
-import com.sun.net.httpserver.HttpServer;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import java.net.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.nio.*;
 import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 
-/** Local-only acceptance test using the unmodified production HTTP reader and UDP sender. */
+/** No Android classes. Run against the same wire decoder and light queue as the APK. */
 public final class LinkCheck {
- static final String IP="192.168.4.1";
- static void check(boolean condition){if(!condition)throw new AssertionError();}
- static String fixture(long boot,long seq,String rows){
-  return "{\"boot\":"+boot+",\"seq\":"+seq+",\"ms\":123456,"+
-   "\"blow\":{\"active\":true,\"warm\":false,\"masked\":false},"+
-   "\"heart\":{\"left\":{\"online\":true,\"state\":3,\"bpm\":79},"+
-   "\"right\":{\"online\":true,\"state\":2,\"bpm\":78}},\"data\":"+rows+"}";
+ static void check(boolean value){if(!value)throw new AssertionError();}
+ static byte[] hex(String s){
+  s=s.replace(" ","");
+  byte[] r=new byte[s.length()/2];
+  for(int i=0;i<r.length;i++)r[i]=(byte)Integer.parseInt(s.substring(i*2,i*2+2),16);
+  return r;
  }
- static final class Stub implements BoardRoute.Path {
-  final InetAddress loop;
-  final int http,udp;
-  Stub(InetAddress loop,int http,int udp){this.loop=loop;this.http=http;this.udp=udp;}
-  public HttpURLConnection open(URL u)throws IOException{
-   check(u.getHost().equals(IP)&&u.getProtocol().equals("http")&&u.getPort()==-1);
-   return (HttpURLConnection)new URL("http",loop.getHostAddress(),http,u.getFile()).openConnection(Proxy.NO_PROXY);
-  }
-  public DatagramSocket socket()throws SocketException{
-   return new DatagramSocket(0,loop){
-    @Override public void send(DatagramPacket p)throws IOException{
-     check(p.getAddress().getHostAddress().equals(IP)&&p.getPort()==47831);
-     super.send(new DatagramPacket(p.getData(),p.getLength(),loop,udp));
-    }
-   };
+ static byte[] frame(int seq,long tick,long boot,int flags){
+  return ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
+   .put((byte)1).put((byte)flags).putShort((short)seq).putInt((int)tick)
+   .putShort((short)-397).put((byte)3).put((byte)2).putShort((short)72)
+   .putShort((short)129).putInt((int)boot).array();
+ }
+ static void invalid(int mode,int value){
+  try{Xun.light(mode,value);throw new AssertionError("bad light");}
+  catch(IllegalArgumentException expected){}
+ }
+ static void expected(byte[] b,String value){check(Arrays.equals(b,hex(value)));}
+ static void checkDecoder(){
+  Xun reader=new Xun();
+  byte[] raw=hex("01 00 32 00 71 D1 00 00 59 FD FF FF 00 00 00 00 EF 56 86 90");
+  Xun.Frame f=reader.next(raw,500);
+  check(f.seq==50&&f.tick==53617&&f.level==-679&&f.boot==0x908656efL);
+  check(f.left==-1&&f.right==-1&&f.leftBpm==0&&f.rightBpm==0&&!f.reset);
+  check(reader.next(raw,540)==null&&reader.next(raw,1550)==null);
+  check(reader.next(null,1600)==null&&reader.next(new byte[19],1600)==null);
+  check(reader.next(Arrays.copyOf(raw,21),1600)==null);
+  raw[0]=2;check(reader.next(raw,1600)==null);
+  f=reader.next(frame(65535,0xfffffff0L,0xfedcba98L,31),1700);
+  check(f.reset&&f.boot==0xfedcba98L&&f.flags==31&&f.left==3&&f.leftBpm==72&&f.right==2&&f.rightBpm==0);
+  check(f.json().contains("\"active\":true,\"warm\":true,\"masked\":true"));
+  f=reader.next(frame(0,24,0xfedcba98L,0),1740);
+  check(!f.reset&&f.seq==0&&f.tick==24);
+  check(reader.next(frame(65535,0xfffffff0L,0xfedcba98L,0),1742)==null);
+  check(reader.next(frame(1,23,0xfedcba98L,0),1742)==null);
+  check(reader.next(frame(2,104,0xfedcba98L,4),1820).reset==false);
+  check(reader.next(frame(3,144,0xfedcba98L,0),2121).reset);
+  check(reader.next(frame(5,445,0xfedcba98L,0),2161).reset);
+  check(reader.next(frame(0,3,1,0),2162).reset);
+  reader.clear();
+  for(int i=0;i<256;i++){
+   byte[] b=frame(i,40L*i,1,i);
+   b[10]=(byte)i;b[11]=3;
+   f=reader.next(b,2600+40L*i);
+   check(!f.reset&&f.left==(i>4?-1:i)&&f.leftBpm==(i==3?72:0)&&f.rightBpm==129);
+   check(f.json().contains("\"flags\":"+(i&7)+",\"active\":"+((i&4)!=0)));
   }
  }
- static String recv(DatagramSocket s)throws IOException{
-  DatagramPacket p=new DatagramPacket(new byte[160],160);s.receive(p);
-  return new String(p.getData(),0,p.getLength(),StandardCharsets.US_ASCII);
+ static void checkLights(){
+  expected(Xun.light(0,0),"01000000");
+  expected(Xun.light(1,500),"0101f401");
+  expected(Xun.light(2,1000),"0102e803");
+  invalid(0,1);invalid(1,1001);invalid(2,-1);invalid(3,0);invalid(-1,0);
+  LightSender q=new LightSender();
+  q.offer(1,500,0);expected(q.take(0),"0101f401");
+  q.offer(1,600,33);q.offer(1,700,45);
+  check(q.take(80)==null&&q.busy());q.complete(true);
+  expected(q.take(83),"0101bc02");
+  q.complete(true);check(q.status().equals("sent"));
+  check(q.take(99)==null);
+  expected(q.take(158),"0101bc02"); // renewal, even at a steady level
+  q.offer(2,1000,160);q.offer(0,0,166);q.offer(0,0,169);
+  check(q.stopPending()&&q.take(172)==null);
+  q.complete(true);expected(q.take(177),"01000000");
+  q.offer(0,0,179);q.offer(1,1,185);
+  check(q.take(267)==null);
+  q.complete(true);check(q.status().equals("off"));
+  expected(q.take(271),"01010100");
+  q.complete(false);check(q.status().equals("error"));
+  check(q.take(485)==null);
+  q.offer(1,900,500);q.clear();
+  check(!q.stopPending()&&!q.busy()&&q.take(589)==null&&q.status().equals("idle"));
+  // A regular scheduler dispatches updates inside the 50–100 ms envelope.
+  long last=-100;
+  for(int t=0;t<30000;t+=24){
+   if(t%120==0)q.offer(1,800,t);
+   byte[] next=q.take(t);
+   if(next!=null){
+    check(t-last>=50&&t-last<=100);last=t;q.complete(true);
+   }
+  }
+  q.offer(0,0,30000);expected(q.take(30000),"01000000");q.complete(true);
+  check(q.take(30200)==null);
  }
  public static void main(String[] args)throws Exception{
-  for(String ip:new String[]{"10.1.2.3",IP,"172.16.0.1","172.31.44.1"})check(Xun.allowed(ip));
-  for(String ip:new String[]{"localhost","8.8.8.8","172.32.0.4","127.0.0.1","10.1.2.255","010.0.2.8","192.168.4.01","10.1.2.3:4","10.0.0.256"})check(!Xun.allowed(ip));
-  InetAddress local=InetAddress.getByName("127.0.0.1");
-  HttpServer server=HttpServer.create(new InetSocketAddress(local,0),0);
-  AtomicReference<String> json=new AtomicReference<>(),url=new AtomicReference<>();
-  server.createContext("/api/live",req->{
-   url.set(req.getRequestURI().toString());
-   byte[] b=json.get().getBytes(StandardCharsets.UTF_8);
-   req.sendResponseHeaders(200,b.length);
-   try(OutputStream stream=req.getResponseBody()){stream.write(b);}
-  });
-  server.start();
-  try(DatagramSocket recorder=new DatagramSocket(0,local)){
-   recorder.setSoTimeout(2000);
-   Stub target=new Stub(local,server.getAddress().getPort(),recorder.getLocalPort());
-   BoardRoute route=address->target;
-   Xun x=new Xun(IP,route);
-   String rows="[[1,-812,0],[2,-639,4]]";
-   json.set(fixture(4294967293L,101,rows));
-   JSONObject in=new JSONObject(x.next());
-   check(url.get().equals("/api/live?boot=0&since=0")&&in.getBoolean("fresh")&&in.getBoolean("active"));
-   check(in.getJSONArray("left").getInt(1)==79&&in.getJSONArray("right").getInt(1)==0);
-   check(in.getInt("flags")==4&&in.getJSONArray("levels").getInt(1)==-639);
-   in=new JSONObject(x.next());
-   check(url.get().equals("/api/live?boot=4294967293&since=101"));
-   check(!in.getBoolean("fresh")&&in.getJSONArray("levels").length()==0);
-   json.set(fixture(4294967293L,102,rows).replace("\"state\":2","\"state\":4").replace("\"online\":true","\"online\":false"));
-   in=new JSONObject(x.next());
-   check(in.getJSONArray("left").getInt(0)==-1&&in.getJSONArray("left").getInt(1)==0);
-   json.set(fixture(32,1,"[]").replace("\"masked\":false","\"masked\":true"));
-   in=new JSONObject(x.next());check(in.getBoolean("reset")&&!in.getBoolean("fresh")&&in.getBoolean("masked"));
-   json.set(fixture(32,106,rows));
-   check(new JSONObject(x.next()).getBoolean("reset"));
-   json.set(fixture(32,107,rows).replace("\"bpm\":79","\"bpm\":\"79\""));
-   check(new JSONObject(x.next()).getJSONArray("left").getInt(1)==0);
-   for(String bad:new String[]{"no response",fixture(33,108,"[[0,5000,0]]"),fixture(32,108,rows).replace("true","\"true\""),fixture(32,108,"[[0,\"-701\",4]]")}){
-    json.set(bad);check(new JSONObject(x.next()).getString("error").equals("protocol"));
-    check(url.get().equals("/api/live?boot=32&since=107"));
+  checkDecoder();checkLights();
+  System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
+  if(args.length!=0){
+   // Optional cross-check with bytes emitted by a peripheral implementation.
+   Xun reader=new Xun();long arrival=0;
+   BufferedReader in=new BufferedReader(new InputStreamReader(System.in));
+   for(String line;(line=in.readLine())!=null;){
+    Xun.Frame f=reader.next(hex(line),arrival+=40);
+    System.out.println(f==null?"null":f.json());
    }
-   check(new JSONObject(new Xun(IP,a->null).next()).getString("error").equals("wifi"));
-   x.cancel();check(new JSONObject(x.next()).getString("error").equals("stopped"));
-   LightSender sender=new LightSender(route);
-   CountDownLatch closed=new CountDownLatch(1);
-   try{
-    sender.emit(IP,2,1,0,10,999);
-    sender.emit(IP,1,3,30000,4100,1001);
-    sender.emit(IP,1,3,30000,7100,978);
-    String first=recv(recorder);String session=first.split(" ")[1];
-    check(first.equals("XUN1 "+session+" 1 1 3 30000 7100 978"));
-    sender.emit(IP,2,3,2000,1750,120);
-    check(recv(recorder).equals("XUN1 "+session+" 2 2 3 2000 1750 120"));
-    sender.off();
-    for(int i=0;i<3;i++)check(recv(recorder).equals("XUN1 "+session+" 3 0 0 0 0 0"));
-   }finally{sender.close(closed::countDown);}
-   check(closed.await(2,TimeUnit.SECONDS)&&sender.status().equals("off"));
-   System.out.println("Local HTTP, restart, sample validity, two pulse channels, UDP sequence and shutdown OK");
-  }finally{server.stop(0);}
+  }
  }
 }

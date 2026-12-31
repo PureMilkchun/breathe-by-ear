@@ -1,64 +1,54 @@
-// Device links are opt-in. Playback always works without a board.
-const boardAddress='192.168.4.1'
-const addr=()=>localStorage.address||boardAddress
-const micIP=()=>localStorage.micIP||boardAddress
-let live=false,mirror=localStorage.mirror==='1',waveform=localStorage.waveform==='1'
-let panelOpen=false,previewing=false,suspended=false,pendingLAN=null,permissionBlocked=false
-let watched='',ticket=0,sent=0,emitting=false,testing=0
-let snapshot=null,replyAt=0,signalAt=0,levels=[],response='idle',lastDelay=0
-let previous=null,changed=0,armed=false,lastValid=0,lastSample=0
+// Assembly 02.6. BLE is opt-in for this foreground session. Only display
+// preferences persist. Neither the device address nor samples are stored.
+let live=false,mirror=localStorage.mirror!=='0',waveform=localStorage.waveform==='1'
+let panelOpen=false,suspended=false,pendingBLE=false,permissionBlocked=false
+let watched=false,ticket=0,sent=0,emitting=false,testing=0,poller=0
+let snapshot=null,signalAt=0,levels=[],response='idle',delivery='idle'
+let previous=null,changed=0,armed=false,lastValid=0
+// Drop obsolete private LAN endpoints stored by the previous Wi-Fi build.
+for(const k of ['address','micIP'])localStorage.removeItem(k)
 const bars=()=>'<i></i>'.repeat(32)
 const sensorScene=()=>auto&&[8,9,10,22,23].includes(id)
-const canLink=()=>window.Host?.hasLAN?.()===true
+const canLink=()=>window.Host?.hasBluetooth?.()===true
+const fresh=()=>watched&&response==='online'&&snapshot!==null&&performance.now()-signalAt<=300
 const textAt=(selector,value)=>{const el=$(selector);if(el&&el.textContent!==value)el.textContent=value}
+const failed=new Set(['lost','notFound','scanError','protocol','disabled','unsupported','permission'])
+const linkNames={
+ idle:'未连接 · Disconnected',scanning:'搜索陶埙 · Searching',connecting:'正在连接 · Connecting',
+ discovering:'识别服务 · Finding service',subscribing:'订阅数据 · Subscribing',
+ waiting:'等待第一帧 · Awaiting data',noSamples:'请检查采样 · No samples',
+ online:'数据连通 · Online',stale:'采样中断 · Stale data',retry:'重新连接 · Reconnecting',
+ notFound:'未找到陶埙 · Not found',disabled:'请打开蓝牙 · Bluetooth off',
+ unsupported:'不支持低功耗蓝牙 · BLE unavailable',permission:'需要授权 · Permission required',
+ protocol:'检查固件 · Check firmware',scanError:'扫描失败 · Scan failed',lost:'连接断开 · Link lost'
+}
 function renderDevice(box){
  box.innerHTML=
- '<div class="dev-head"><b>Lull-0617</b><span id="devIp"></span></div>'+
- '<section class="dev-actions">'+option(bi('无线网络','Wi-Fi'),'openSystem(false)')+
- '<button id="testLink" class="active" onclick="testMic()"></button>'+
- '<button id="testLED" onclick="testLED()"></button></section>'+
+ '<div class="dev-head"><b>Lull-0617</b><span>BLE · 02.6</span></div>'+
+ '<section class="dev-actions"><button id="testLink" class="active" onclick="toggleLink()"></button>'+
+ '<button id="testLED" onclick="testLED()"></button>'+option(bi('蓝牙设置','Bluetooth'),'openSystem(false)')+'</section>'+
  '<div class="data-card">'+
- '<div class="dev-line"><strong id="connection" role="status"></strong><span id="latency"></span></div>'+
+ '<div class="dev-line"><strong id="connection" role="status"></strong><span id="seq"></span></div>'+
  '<div class="mic-line"><div class="signal idle">'+bars()+'</div><div><b id="level"></b><span id="blow"></span></div></div>'+
  '<div class="hands"><div>左手 · Left<b id="left"></b></div><div>右手 · Right<b id="right"></b></div></div>'+
  '<div id="outbound"></div></div>'+
- '<button id="lan-settings" onclick="openSystem(true)">应用权限 · App permissions</button>'+
+ '<button id="ble-settings" onclick="openSystem(true)">应用权限 · App permissions</button>'+
  '<div id="notice" role="status"></div>'+
  flag('同步灯光 · Mirror light','setMirror(this.checked)',mirror)+
  flag('呼吸页显示音量 · Show live level','setWave(this.checked)',waveform)+
  '<section id="timing">'+option(bi('定时演示','Timed demo'),'source(false)',!live)+option(bi('传感实验','Sensor test'),'source(true)',live)+'</section>'+
  '<p id="devMode"></p>'+
- '<details><summary>连接与地址 · Connection & IP</summary>'+
- '<p>连板子热点后选择保持连接。灯光请看实物，电脑控制时先交还手机。<br>Stay on this Wi-Fi without internet. Check the light on the xun. Release USB control first.</p>'+
- '<label>传感器 · Sensors<input id="mic" inputmode="decimal" spellcheck="false" maxlength="15" autocomplete="off"></label>'+
- '<label>灯光 · Light<input id="ip" inputmode="decimal" spellcheck="false" maxlength="15" autocomplete="off"></label>'+
- '<section>'+option(bi('直连默认值','Use direct IP'),'resetAddress()')+option(bi('保存地址','Save IPs'),'saveAddresses()',true)+'</section></details>'
- $('#ip').value=addr();$('#mic').value=micIP()
+ '<details><summary>连接提示 · Connection tips</summary>'+
+ '<p>打开蓝牙，靠近陶埙，点连接。无需系统配对。一次只连一台手机。<br>Enable Bluetooth and connect nearby. No pairing needed. One phone at a time.</p>'+
+ '<p>电脑控制过灯光时，先点「交还手机」。请观察实物确认灯效。<br>Release USB control first. Check the light on the xun.</p>'+
+ '<p>离开应用或切换画面、语言后请重新连接。<br>Reconnect after leaving the app or switching theme or language.</p></details>'
  permissionBlocked=!canLink()&&permissionBlocked
  refreshOptions();paintLink();updateMeter()
 }
 function deviceTab(tab){
  if(tab===1&&panelOpen)return
- panelOpen=tab===1;pendingLAN=null
- if(!panelOpen){previewing=false;stopTest();reconcile()}
-}
-function validIP(value){
- const a=value.trim(),p=a.split('.').map(Number)
- if(/^\d{1,3}(\.\d{1,3}){3}$/.test(a)&&p.every(x=>x<=255)&&p[3]!==255&&
-    (p[0]===10||p[0]===192&&p[1]===168||p[0]===172&&p[1]>=16&&p[1]<=31))return p.join('.')
-}
-function saveAddresses(silent=false){
- const light=validIP($('#ip').value),sensor=validIP($('#mic').value)
- if(!light||!sensor){notice('请填写局域网地址 · Private IPv4 required');return false}
- if(light!==addr()){stopTest();endMirror();localStorage.address=light}
- localStorage.micIP=sensor
- $('#mic').value=sensor;$('#ip').value=light
- reconcile();paintLink()
- if(!silent)notice('地址已保存 · IPs saved')
- return true
-}
-function resetAddress(){
- $('#ip').value=$('#mic').value=boardAddress;saveAddresses()
+ panelOpen=tab===1
+ if(!panelOpen){pendingBLE=false;stopTest()}
 }
 function openSystem(permissions){
  stopTest()
@@ -67,119 +57,109 @@ function openSystem(permissions){
 }
 function settingsUnavailable(){notice('请到系统设置中打开 · Open system settings manually')}
 function notice(s){textAt('#notice',s)}
-function askLAN(callback){
- if(!panelOpen||suspended)return
- if(!window.Host?.hasLAN){notice('请在安卓应用内试连 · Open the Android app');refreshOptions();return}
- if(!saveAddresses(true)){refreshOptions();return}
- notice('')
- if(canLink()){permissionBlocked=false;callback();return}
- pendingLAN=callback;refreshOptions()
- window.Host.enableLAN()
+function toggleLink(){
+ if(!panelOpen||suspended||pendingBLE)return
+ if(watched){closeBoard();return}
+ if(!window.Host?.hasBluetooth){notice('请在安卓应用内连接 · Open the Android app');return}
+ notice('');pendingBLE=true
+ if(canLink())bluetoothReady()
+ else{paintLink();window.Host.enableBluetooth()}
 }
-function lanReady(){
- const act=pendingLAN;pendingLAN=null;permissionBlocked=false
- if(panelOpen&&!suspended&&act)act()
- if(panelOpen){refreshOptions();paintLink()}
+function bluetoothReady(){
+ const requested=pendingBLE
+ pendingBLE=false;permissionBlocked=false
+ if(panelOpen&&!suspended&&requested&&!watched){
+  watched=true;response='scanning';delivery='idle'
+  window.Host.watch(true,++ticket)
+  const key=ticket
+  poller=setInterval(()=>pollBoard(key),40)
+ }
+ refreshOptions();paintLink()
 }
 function permissionDenied(){
- pendingLAN=null;permissionBlocked=true;previewing=false
- stopTest();endMirror();disconnectMic()
- const wasLive=live
- mirror=waveform=live=false;localStorage.mirror=localStorage.waveform='0'
- if(wasLive&&sensorScene())jump(1)
- if(panelOpen){refreshOptions();paintLink();notice('需允许访问本地网络 · Allow local network access')}
+ pendingBLE=false;permissionBlocked=true
+ closeBoard('permission')
+ notice('请允许附近设备权限 · Allow nearby devices')
 }
 function refreshOptions(){
  if(!panelOpen||!$('#timing'))return
  const toggles=document.querySelectorAll('#inside input[type=checkbox]')
  toggles[0].checked=mirror;toggles[1].checked=waveform
  Array.from($('#timing').children).forEach((b,i)=>b.classList.toggle('active',!!i===live))
- textAt('#devMode',live?'先安静片刻，再吹气切换。重启回到定时。 · Pause briefly before blowing. Resets on restart.':'按设定时长推进，传感器只供观察。 · Sensors never change demo timing.')
- $('#lan-settings').hidden=!permissionBlocked
-}
-function testMic(){
- if(previewing){previewing=false;reconcile();paintLink();return}
- askLAN(()=>{previewing=true;reconcile();paintLink()})
+ textAt('#devMode',live?'先安静片刻，再吹气切换。 · Pause briefly before blowing.':'按设定时长推进，传感器只供观察。 · Sensors never change demo timing.')
+ $('#ble-settings').hidden=!permissionBlocked
 }
 function source(value){
  if(live===value)return
- const change=()=>{
-  jump(1);live=value;previewing=value
-  reconcile();refreshOptions();paintLink()
-  notice(value?'开启实验，请从首页重新开始 · Sensor test ready. Start from home.':'已恢复定时 · Timed demo ready')
- }
- if(value)askLAN(change);else change()
+ if(value&&!fresh()){notice('先连接并等待数据 · Connect and wait for data');return}
+ jump(1);live=value
+ refreshOptions();paintLink()
+ notice(value?'开启实验，请从首页重新开始 · Sensor test ready. Start from home.':'已恢复定时 · Timed demo ready')
 }
 function setMirror(value){
- const change=()=>{
-  mirror=value;localStorage.mirror=+value
-  if(!value){stopTest();endMirror()}
-  refreshOptions();paintLink()
-  notice(value?'吸气与吹气时发送 · Sends during breathing':'已关闭同步 · Sync off')
- }
- if(value)askLAN(change);else change()
+ mirror=value;localStorage.mirror=+value
+ if(!value){stopTest();endMirror()}
+ refreshOptions();paintLink()
+ notice(value?'已连接时跟随动画 · Follows the animation when connected':'已关闭同步 · Sync off')
 }
 function setWave(value){
- const change=()=>{
-  waveform=value;localStorage.waveform=+value
-  if(!value){$('#ui .signal')?.remove();previewing=false}
-  if(value)previewing=true
-  syncDevice(id);refreshOptions();paintLink()
- }
- if(value)askLAN(change);else change()
+ waveform=value;localStorage.waveform=+value
+ if(!value)$('#ui .signal')?.remove()
+ syncDevice(id);refreshOptions();paintLink()
 }
 
-// Use the shader's own phase and amplitude. Never let a slow sensor request
-// block drawing, or use microphone strength as the clock of the timed demo.
+// The shader owns the timed animation. Native writes are serialized and paced
+// independently of microphone samples. Never synthesize an LED acknowledgment.
 function sendPhase(out,dt,span,power){
- if(!mirror||!auto||suspended||![9,10].includes(id))return
+ if(!mirror||!auto||suspended||!watched||![9,10].includes(id)||!['online','stale'].includes(response))return
  const now=performance.now()
- if(sent&&now-sent<80)return
+ if(sent&&now-sent<40)return
  sent=now;emitting=true
- const length=Math.min(30000,Math.max(1000,Math.round(span*1000)))
- window.Host?.phase(addr(),out?2:1,round,length,Math.round(Math.min(length,dt*1000)),Math.round(1000*Math.min(1,Math.max(0,power))))
+ window.Host.phase(ticket,out?2:1,Math.round(1000*Math.min(1,Math.max(0,power))))
 }
 function endMirror(){
- if(emitting)window.Host?.phase(addr(),0,0,0,0,0)
+ if(emitting&&watched)window.Host?.phase(ticket,0,0)
  sent=0;emitting=false
 }
-function stopTest(){
+function stopTest(finished=false){
  if(!testing)return
  clearInterval(testing);testing=0;endMirror()
- if(panelOpen)paintLink()
+ if(panelOpen){
+  notice(finished?'试灯结束，请核对实物 · Test ended. Check the LEDs.':'试灯中止 · Light test stopped')
+  paintLink()
+ }
 }
 function testLED(){
  if(testing){stopTest();return}
- if(auto){notice('先回首页再试灯 · Go home to test the light');return}
- askLAN(()=>{
-  if(auto||testing)return
-  const start=performance.now()
-  function frame(){
-   const ms=Math.round(performance.now()-start)
-   if(ms>=4000||!panelOpen||!tools.open||suspended||auto){stopTest();return}
-   const level=Math.round(500-500*Math.cos(Math.PI*ms/2000))
-   emitting=true;window.Host.phase(addr(),ms<2000?1:2,1,2000,ms%2000,level)
-  }
-  testing=setInterval(frame,80);frame();paintLink()
-  notice('观察陶埙是否先亮后暗 · Check for a rise and fade')
- })
+ if(!panelOpen||!fresh()||auto||suspended)return
+ const start=performance.now()
+ function frame(){
+  const ms=Math.round(performance.now()-start)
+  if(!panelOpen||!tools.open||!fresh()||suspended||auto){stopTest();return}
+  if(ms>=4000){stopTest(true);return}
+  const level=Math.round(500-500*Math.cos(Math.PI*ms/2000))
+  emitting=true;window.Host.phase(ticket,ms<2000?1:2,level)
+ }
+ testing=setInterval(frame,40);frame();paintLink()
+ notice('观察陶埙是否先亮后暗 · Check for a rise and fade')
 }
 function stopTransitions(){previous=null;changed=0;armed=false}
-function disconnectMic(){
- if(watched)window.Host?.watch('',++ticket)
- watched='';lastValid=lastSample=replyAt=signalAt=0
- levels=[];snapshot=null;response='idle';stopTransitions();updateMeter()
+function clearReading(){
+ snapshot=null;signalAt=0;levels=[];stopTransitions();updateMeter()
 }
-function disconnect(){stopTest();endMirror();disconnectMic()}
-function reconcile(){
- const need=!suspended&&((panelOpen&&previewing)||(sensorScene()&&(live||waveform)))
- const dest=need?micIP():''
- if(watched===dest)return
- disconnectMic()
- if(!dest)return
- if(!canLink()){permissionDenied();return}
- watched=dest;response='pending';lastValid=performance.now()
- window.Host.watch(dest,++ticket)
+// A scene change only ends its light output. Keep the link during a session,
+// during replays and between takes until explicitly closed or backgrounded.
+function endSceneLink(){stopTest();endMirror();stopTransitions()}
+function closeBoard(reason='idle'){
+ const wasLive=live
+ live=false;pendingBLE=false
+ endSceneLink()
+ clearInterval(poller);poller=0
+ if(watched)window.Host?.watch(false,ticket)
+ watched=false;++ticket
+ lastValid=0;clearReading();response=reason;delivery='idle'
+ if(wasLive&&sensorScene())jump(1)
+ if(panelOpen){notice('');refreshOptions();paintLink()}
 }
 function syncDevice(n){
  if(auto)stopTest()
@@ -187,62 +167,50 @@ function syncDevice(n){
  if(waveform&&auto&&[9,10].includes(n)&&!$('#ui .signal')){
   $('#ui').insertAdjacentHTML('beforeend','<div class="signal idle">'+bars()+'</div>');updateMeter()
  }
- reconcile()
  if(live&&n===9){stopTransitions();lastValid=performance.now()}
 }
-function suspendDevice(){suspended=true;pendingLAN=null;disconnect()}
+function suspendDevice(){suspended=true;closeBoard()}
 function resumeDevice(){
  suspended=false
- if(!canLink()&&(mirror||waveform||live||previewing))permissionDenied()
- if(panelOpen){if(canLink())permissionBlocked=false;reconcile();refreshOptions();paintLink()}
+ if(panelOpen){if(canLink())permissionBlocked=false;refreshOptions();paintLink()}
 }
 function updateMeter(){
- const fresh=levels.length>0&&performance.now()-signalAt<800
+ const valid=levels.length>0&&fresh()
  document.querySelectorAll('.signal').forEach(el=>{
-  el.classList.toggle('idle',!fresh)
-  Array.from(el.children).forEach((bar,i)=>bar.style.height=(3+(fresh?(levels[i]||0)*42:0))+'px')
+  el.classList.toggle('idle',!valid)
+  Array.from(el.children).forEach((bar,i)=>bar.style.height=(3+(valid?(levels[i]||0)*42:0))+'px')
  })
 }
 const stateNames=['等待 · Waiting','采集 · Reading','不稳 · Unsteady','稳定 · Stable','饱和 · Saturated']
 function handLabel(hand){
  if(!hand)return '—'
- if(hand[0]===-1)return '离线 · Offline'
+ if(hand[0]===-1)return '未检测到 · Absent'
  if(hand[0]===3&&hand[1]>0)return '≈ '+hand[1]+' bpm'
  return stateNames[hand[0]]||'—'
 }
-const linkNames={
- idle:'未试连 · Not tested',pending:'试连中 · Connecting',wifi:'请连接热点 · Join Wi-Fi',
- protocol:'检查固件 · Check firmware',offline:'未响应 · No response',
- ok:'数据连通 · Online',stale:'采样中断 · Stale data',slow:'延迟过高 · Delayed'
-}
 function paintLink(){
  if(!panelOpen||!$('#connection'))return
- const now=performance.now()
- const ok=response==='ok'&&now-replyAt<1250
- const valid=ok&&levels.length&&now-signalAt<800
- const packet=valid?snapshot:null
- const msg=response==='ok'&&!valid?'stale':response
- textAt('#devIp',addr()===micIP()?addr():'双地址 · Split IPs')
+ const valid=fresh(),packet=valid?snapshot:null
+ const msg=response==='online'&&!valid?'stale':response
  const btn=(name,str)=>{const b=$(name);if(b.dataset.label!==str){b.dataset.label=str;b.innerHTML=str}}
- const automatic=sensorScene()&&(live||waveform)
- btn('#testLink',automatic?bi('训练中','In session'):previewing?bi('停止试连','Stop test'):bi('试连','Test link'))
- $('#testLink').disabled=automatic
+ btn('#testLink',watched?bi('断开','Disconnect'):pendingBLE?bi('授权中','Allow'):bi('连接','Connect'))
+ $('#testLink').disabled=pendingBLE
  btn('#testLED',testing?bi('停止试灯','Stop light'):bi('试灯 4 秒','Test light'))
- $('#testLED').disabled=auto
+ $('#testLED').disabled=auto||!valid&&!testing
  $('#testLED').title=auto?'先返回首页 · Start from home':''
+ $('#timing').lastElementChild.disabled=!valid&&!live
  const link=$('#connection')
- link.className=msg==='ok'?'good':['idle','pending'].includes(msg)?'':'warn'
- textAt('#connection',linkNames[msg]||linkNames.offline)
- textAt('#latency',ok?lastDelay+' ms':'')
- textAt('#level',packet&&packet.level!=null?(packet.level/10).toFixed(1)+' dBFS':'— dBFS')
+ link.className=valid?'good':failed.has(msg)||['stale','noSamples'].includes(msg)?'warn':''
+ textAt('#connection',linkNames[msg]||linkNames.idle)
+ textAt('#seq',packet?'#'+packet.seq:'')
+ textAt('#level',packet?(packet.level/10).toFixed(1)+' dBFS':'— dBFS')
  textAt('#blow',!packet?'麦克风 · Mic':packet.masked?'屏蔽 · Muted':packet.warm?'预热 · Warming':packet.flags&1?'无信号 · Flat':packet.flags&2?'过载 · Clipping':packet.active?'吹气 · Blowing':'安静 · Quiet')
  for(const side of ['left','right'])textAt('#'+side,handLabel(packet?.[side]))
- const delivery=window.Host?.sentState?.()
- textAt('#outbound',({sent:'已发灯光指令 · Sent, check lamp',off:'已发熄灯指令 · Stop sent',error:'发送失败 · Send failed',wifi:'灯光未发送 · Check Wi-Fi'})[delivery]||'灯光待机 · Light idle')
+ textAt('#outbound',({sent:'已发灯光指令 · Sent, check lamp',off:'已发熄灯指令 · Stop sent',error:'发送失败 · Send failed'})[delivery]||'灯光待机 · Light idle')
 }
 
-// Do not treat the quiet period as measured inhalation. Require a baseline
-// after every restart. A partial blow across an outage is never a completed one.
+// A fresh quiet baseline must precede each new exhalation. An interrupted
+// exhalation never counts. Quiet time does not constitute measured inhalation.
 function sense(active,t){
  if(!live||!auto||![9,10,22,23].includes(id))return
  if(id===22){if(amb!=='none')atmosphere();show(9,true)}
@@ -256,34 +224,29 @@ function loseSample(){
  stopTransitions()
  if(live&&auto&&id===10)show(22)
 }
-function boardRead(serial,data,ms){
- if(suspended||serial!==ticket||!watched)return
- if(data.error==='permission'){permissionDenied();return}
- const now=performance.now()
- lastDelay=ms;replyAt=now
- response=!data.ok?(data.error||'offline'):ms>750?'slow':'ok'
- if(response!=='ok'||data.reset){
-  snapshot=null;signalAt=0;levels=[];lastSample=0;updateMeter();loseSample()
+function sensorFrame(f,t){
+ if(f.reset||snapshot&&t-signalAt>300){clearReading();loseSample()}
+ snapshot=f;signalAt=t
+ levels.push(Math.min(1,Math.max(0,(f.level+900)/750)))
+ if(levels.length>32)levels.shift()
+ if(f.warm||f.masked||(f.flags&1)){loseSample();return}
+ lastValid=t;sense(f.active,t)
+}
+function pollBoard(key){
+ if(suspended||key!==ticket||!watched)return
+ const raw=window.Host.readBoard(key)
+ if(!raw)return
+ const data=JSON.parse(raw),now=performance.now()
+ if(data.state==='permission'){permissionDenied();return}
+ if(failed.has(data.state)){closeBoard(data.state);return}
+ response=data.state;delivery=data.light
+ if(data.skipped||response!=='online'||snapshot&&now-signalAt>300&&!data.samples.length){
+  if(snapshot||testing){clearReading();loseSample();stopTest()}
  }
- if(response==='ok'){
-  if(data.fresh&&data.levels.length){
-   if(lastSample&&now-lastSample>800)loseSample()
-   snapshot=data;snapshot.level=data.levels[data.levels.length-1]
-   levels=levels.concat(data.levels.map(x=>Math.min(1,Math.max(0,(x+900)/750)))).slice(-32)
-   lastSample=signalAt=now;updateMeter()
-   if(data.warm||data.masked||(data.flags&1)){loseSample()}
-   else{lastValid=now;sense(data.active,now)}
-  }else if(data.masked||data.warm){levels=[];snapshot=null;updateMeter();loseSample()}
+ if(response==='online'){
+  for(const [age,f] of data.samples)if(age<=300)sensorFrame(f,now-age)
+  if(data.samples.length)updateMeter()
  }
+ if(live&&auto&&[9,10,23].includes(id)&&now-lastValid>300)show(22)
  paintLink()
 }
-setInterval(()=>{
- if(suspended)return
- const t=performance.now()
- if(watched){
-  if(levels.length&&t-signalAt>800){snapshot=null;levels=[];updateMeter();loseSample()}
-  if(t-replyAt>1500&&replyAt&&response==='ok')response='offline'
-  if(live&&auto&&[9,10,23].includes(id)&&t-lastValid>2600)show(22)
- }
- if(panelOpen)paintLink()
-},250)

@@ -3,8 +3,8 @@ let tapSkip=localStorage.tapSkip!=='0'
 const labels=['Home','Hold','Question','Listen','Follow up','Answer','Reflect','Position','Inhale','Exhale','Settle','Lift','Playback','Rest','Summary','Device','Privacy','Sound','Silence','Thinking','Pause','Reconnect','No signal','Quiet end']
 const cn='首页 捧稳 发问 倾听 追问 补充 回应 吹口 吸气 轻吹 收尾 贴耳 回听 静息 练后回顾 设备 隐私 环境声 沉默 停顿 暂停 重连 无信号 安静结束'.split(' ')
 const report=s=>{if($('#status'))$('#status').textContent=s}
-function language(){stop();localStorage.lang=zh?'en':'zh';location.reload()}
-function theme(k){if(k!==design){stop();localStorage.look=k;location.reload()}}
+function language(){closeBoard();stop();localStorage.lang=zh?'en':'zh';location.reload()}
+function theme(k){if(k!==design){closeBoard();stop();localStorage.look=k;location.reload()}}
 const option=(text,action,on=false)=>'<button class="'+(on?'active':'')+'" onclick="'+action+'">'+text+'</button>'
 const bi=(c,e)=>c+'<small>'+e+'</small>'
 const flag=(label,action,checked)=>'<label class="split"><input type="checkbox" '+(checked?'checked':'')+' onchange="'+action+'">'+label+'</label>'
@@ -35,7 +35,7 @@ function panel(tab=0){
  }else{
   box.innerHTML='<p>界面语言 · Language</p><section>'+option('English',zh?'language()':'',!zh)+option('简体中文',zh?'':'language()',zh)+'</section>'+
   '<p>画面 · Scene</p><section>'+option(bi('松石','Pine & Stone'),"theme('C')",design==='C')+option(bi('初荷','First Lotus'),"theme('E')",design==='E')+'</section>'+
-  '<p>切换画面或语言会回到首页。<br>Switching scene or language restarts the demo.</p>'+
+  '<p>切换画面或语言将回到首页，需重新连接。<br>Switching scene or language resets the demo and disconnects Bluetooth.</p>'+
   '<button class="confirm" onclick="checkUpdate()">检查更新 · Check for updates</button>'
   report(window.Host?.canSpeak()?'中文离线语音就绪 · Chinese voice ready':'中文使用字幕 · Chinese captions only')
  }
@@ -93,5 +93,4 @@ function returnToScreen(){
  resumeAmbience=false
 }
 tools.addEventListener('close',()=>{if(!tools.open)deviceTab(-1)})
-if(window.Host?.hasLAN&&!canLink()&&(waveform||mirror))permissionDenied()
 amb=modes.includes(localStorage.sound)?localStorage.sound:'none';jump(1)

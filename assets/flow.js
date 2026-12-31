@@ -35,7 +35,7 @@ function clearScene(){
  $('#windWait')?.remove()
  run++;clearTimeout(alarm);clearTimeout(speakingTimer);cancelAnimationFrame(typeFrame);cue(null)
 }
-function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();disconnect()}
+function stop(keepSound=false){auto=false;clearScene();if(!keepSound)bg?.pause();endSceneLink()}
 function jump(n){
  stop();quiet=false;completed=(n>=11&&n<=15)?3:0;round=1;restore=9;finishSoon=false
  show(n,true)
@@ -101,7 +101,7 @@ function show(n,direct=false){
  if(n===10){if(prev!==9||direct)wind.reset(8);else wind.turn(true)}
  if([13,14,15,21,22,24].includes(n))bg?.pause()
  if(n===11&&bg)bg.volume=.035
- if([1,15].includes(n)){auto=false;disconnect()}
+ if([1,15].includes(n)){auto=false;endSceneLink()}
  const key=({2:'hold',3:'ask',5:'again',7:'reply',8:'aim',9:'in'+round,10:'out'+round,11:'rest',12:'ear',13:'xun'})[n]
  const delay=auto&&(n===5||n===7)?(n===5?1450:1850):0
  draw()

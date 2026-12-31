@@ -28,7 +28,6 @@
 #tools button:disabled{opacity:.4}
 #tools .tabbar button{font-size:13px}
 #tools #status{padding:3px 2px}
-#tools #ip{width:65%;min-width:0;font:15px Inter,sans-serif}
 #tools select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tools .danger{color:#814426}
 
@@ -37,7 +36,7 @@
 
 #tools .dev-head,#tools .dev-line,#tools .mic-line,#tools .hands{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #tools .dev-head{margin:10px 5px 6px;font-variant-numeric:tabular-nums}
-#tools .dev-head span,#tools #latency{font-size:12px}
+#tools .dev-head span,#tools #seq{font-size:12px}
 #tools .dev-actions button.active{background:#255643;color:white}
 #tools .data-card{background:linear-gradient(121deg,#e1eee3,#edf2e9);border-radius:21px;margin:9px 0 6px;padding:11px 14px;font:12px/1.42 Inter,sans-serif}
 #tools .dev-line strong{font-size:13px}
@@ -53,14 +52,12 @@
 #tools .hands div+div{padding-left:12px;border-left:1px solid #204d3e26}
 #tools #outbound{margin-top:8px}
 #tools #notice{font-size:12px;line-height:1.4}
-#tools #lan-settings{width:100%;background:#f2e4d8;margin-bottom:5px}
-#tools #lan-settings[hidden]{display:none}
+#tools #ble-settings{width:100%;background:#f2e4d8;margin-bottom:5px}
+#tools #ble-settings[hidden]{display:none}
 #tools .split{min-height:40px;margin:1px 2px}
 #tools #timing{margin-top:6px}
 #tools details{margin-top:6px;font-size:13px}
 #tools summary{cursor:pointer;padding:12px 4px}
-#tools details label{display:flex;align-items:center;justify-content:space-between;margin:6px 0}
-#tools details input,#tools details #ip{margin-left:4px;width:52%;font:14px Inter,sans-serif;flex:none}
 #tools small{letter-spacing:0}
 @media(max-width:355px){
  #tools{padding:16px 11px;width:94vw}

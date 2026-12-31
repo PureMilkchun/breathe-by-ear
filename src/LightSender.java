@@ -1,55 +1,46 @@
 package io.github.puremilkchun.breathe;
 
-import java.net.*;
-import java.util.concurrent.*;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicLong;
-
-/** XUN1 is one-way. A successful send is not a receipt or a measurement of emitted light. */
+/** Single-flight writes. Only the newest pending brightness survives a slow radio.
+ * A stop is a barrier: any new phase has to wait for that stop to complete. */
 final class LightSender {
- private final ExecutorService io=Executors.newSingleThreadExecutor();
- private final AtomicLong serial=new AtomicLong();
- private final long session=System.currentTimeMillis();
- private final BoardRoute route;
- private String destination;
- private BoardRoute.Path current;
- private DatagramSocket socket;
- private volatile String status="idle";
+ static final int INTERVAL_MS=65;
+ private byte[] next;
+ private boolean stop;
+ private long freshAt,submitted=-1;
+ private int writing=-1;
+ private String status="idle";
 
- LightSender(BoardRoute route){this.route=route;}
- String status(){return status;}
- synchronized void emit(String ip,int mode,int round,int length,int elapsed,int level){
-  if(!Xun.allowed(ip)||io.isShutdown()||mode<0||mode>2)return;
+ void offer(int mode,int level,long now){
+  byte[] value=Xun.light(mode,level);
   if(mode==0){
-   if(round!=0||length!=0||elapsed!=0||level!=0)return;
-  }else if(length<1000||length>30000||elapsed<0||elapsed>length||round<1||round>3||level<0||level>1000)return;
-  if(destination!=null&&!destination.equals(ip))off();
-  destination=mode==0?null:ip;
-  long seq=serial.incrementAndGet();
-  long submitted=System.nanoTime();
-  String body="XUN1 "+session+" "+seq+" "+mode+" "+round+" "+length+" "+elapsed+" "+level;
-  io.execute(()->{
-   if(mode!=0&&(seq!=serial.get()||System.nanoTime()-submitted>300_000_000L))return;
-   try{
-    InetAddress host=InetAddress.getByName(ip);
-    BoardRoute.Path next=route.route(host);
-    if(current!=next)release();
-    if(next==null){status="wifi";return;}
-    if(socket==null){socket=next.socket();current=next;}
-    byte[] b=body.getBytes(StandardCharsets.US_ASCII);
-    DatagramPacket packet=new DatagramPacket(b,b.length,host,47831);
-    // Duplicate stop datagrams share the same sequence. A late copy can never
-    // turn off a newer breath. The firmware also expires stale input after 800 ms.
-    for(int i=0;i<(mode==0?3:1);i++)socket.send(packet);
-    status=mode==0?"off":"sent";
-   }catch(Exception e){status="error";release();}
-   finally{if(mode==0)release();}
-  });
+   next=null;
+   if(writing!=0)stop=true;
+  }else{
+   next=value;freshAt=now;
+  }
  }
- private void release(){if(socket!=null)socket.close();socket=null;current=null;}
- synchronized void off(){if(destination!=null)emit(destination,0,0,0,0,0);}
- synchronized void close(Runnable after){
-  if(io.isShutdown())return;
-  off();io.execute(()->{release();after.run();});io.shutdown();
+ boolean busy(){return writing>=0;}
+ long waitMs(long now){
+  if(stop)return 0;
+  if(next==null)return 120;
+  return submitted<0?0:Math.max(0,INTERVAL_MS-(now-submitted));
+ }
+ String status(){return status;}
+ boolean stopPending(){return stop||writing==0;}
+ byte[] take(long now){
+  if(busy())return null;
+  if(stop){stop=false;writing=0;return Xun.light(0,0);}
+  if(next==null||submitted>=0&&now-submitted<INTERVAL_MS)return null;
+  if(now-freshAt>=Xun.FRESH_MS){next=null;return null;}
+  // Renew a constant brightness between animation callbacks. If the renderer
+  // stalls we cease renewal and the peripheral's own safety timeout applies.
+  byte[] result=next;writing=result[1];submitted=now;return result;
+ }
+ void complete(boolean ok){
+  if(busy())status=!ok?"error":writing==0?"off":"sent";
+  writing=-1;
+ }
+ void clear(){
+  writing=-1;next=null;stop=false;submitted=-1;status="idle";
  }
 }
