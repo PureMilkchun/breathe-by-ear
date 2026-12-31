@@ -279,6 +279,16 @@ final class BleLink {
   }catch(RuntimeException e){problem(e);}
  }
 
+ void colors(int key,int op,int id,int level,int a,int b){
+  long at=now();
+  io.post(()->{
+   if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.rgb())return;
+   long t=now();
+   if(t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS)return;
+   try{lights.colors(op,id,level,a,b,at);}catch(IllegalArgumentException bad){return;}
+   if(!lights.busy()&&lights.waitMs(t)==0)drain();
+  });
+ }
  void instrument(int key,int op,int id,int level){
   long at=now();
   io.post(()->{

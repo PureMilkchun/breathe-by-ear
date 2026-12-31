@@ -101,7 +101,8 @@ function sendPhase(out,dt,span,power){
  const now=performance.now()
  if(sent&&now-sent<40)return
  sent=now;emitting=true
- window.Host.phase(ticket,out?2:1,curve(power))
+ if(fresh()&&stripColor.enabled())bench.mirrorRGB(out,curve(power))
+ else if(!snapshot?.rgb&&fresh())window.Host.phase(ticket,out?2:1,curve(power))
 }
 function endMirror(){
  if(emitting&&watched)window.Host?.phase(ticket,0,0)

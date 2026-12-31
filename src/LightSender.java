@@ -11,6 +11,9 @@ final class LightSender {
 
  void offer(int mode,int level,long now){queue(Xun.light(mode,level),now);}
  void offer(int mode,int id,int level,long now){queue(Xun.command(mode,id,level),now);}
+ void colors(int op,int id,int level,int a,int b,long now){
+  queue(Xun.colors(op,id,level,a,b),now);
+ }
  private void queue(byte[] v,long now){
   int op=v[1]&255;
   if(op==127){stop=v;next=mute=action=extra=null;return;}

@@ -133,8 +133,29 @@ public final class LinkCheck {
   check(queue.take(750)==null);
   System.out.println("BLE 02.7 status, two 18-bit sensors, command bounds, priority, mute, timeouts OK");
  }
+ static void checkColors(){
+  Xun reader=new Xun();
+  for(int flags=0;flags<256;flags++){
+   Xun.Frame f=reader.next(frame(flags,flags*40,314,flags),flags*40);
+   check(reader.rgb()==((flags&160)==160));
+   check(f.json().contains("\"rgb\":"+reader.rgb()));
+  }
+  reader.clear();check(!reader.rgb());
+  expected(Xun.colors(5,0x1234,1000,0x00ff00,0x0000ff),"29053412e80300ff000000ff");
+  for(int[] a:new int[][]{{0,1,0,0,0},{6,1,10,0,0},{1,0,1,0,0},{3,1,1001,0,0},{2,1,0,-1,0},{2,1,0,1,16777216}}){
+   try{Xun.colors(a[0],a[1],a[2],a[3],a[4]);throw new AssertionError();}
+   catch(IllegalArgumentException correct){}
+  }
+  LightSender q=new LightSender();
+  q.colors(5,3,0,0,0,0);q.colors(1,4,500,0xff0000,0x0055aa,1);
+  expected(q.take(2),"29010400f401ff00000055aa");
+  q.colors(5,5,250,0,1,4);q.offer(0,6,0,5);q.complete(true);
+  expected(q.take(6),"270006000000");q.complete(true);check(q.take(500)==null);
+  q.colors(2,7,20,1,1,700);check(q.take(1000)==null);
+  System.out.println("BLE 02.8 RGB capability, frame validation, expiry and stop priority OK");
+ }
  public static void main(String[] args)throws Exception{
-  checkDecoder();checkLights();checkHardware();
+  checkDecoder();checkLights();checkHardware();checkColors();
   System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
   if(args.length!=0){
    // Optional cross-check with bytes emitted by a peripheral implementation.

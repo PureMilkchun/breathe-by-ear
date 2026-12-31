@@ -9,7 +9,7 @@ bridge = """
 window.calls=[],window.watches=[],window.permitted=false,window.grants=0,window.settings=[]
 window.msg='waiting',window.f={},window.seq=0,window.ageMs=0,window.dropped=false
 window.Host={
- version:()=>'1.6.0',speak(){},canSpeak:()=>true,hasBluetooth:()=>permitted,enableBluetooth(){grants++},
+ version:()=>'1.7.0',speak(){},canSpeak:()=>true,hasBluetooth:()=>permitted,enableBluetooth(){grants++},
  watch:(yes,key)=>watches.push([yes,key]),settings:p=>settings.push(p),
  phase:(...args)=>calls.push([...args,performance.now()]),
  readBoard(key){

@@ -106,6 +106,9 @@ public final class Main extends Activity {
      android.net.Uri.fromParts("package",getPackageName(),null)) : new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
    try{startActivity(i);}catch(ActivityNotFoundException e){js("settingsUnavailable()");}
   });}
+  @JavascriptInterface public void colors(int key,int op,int id,int level,int a,int b){
+   if(foreground)board.colors(key,op,id,level,a,b);
+  }
   @JavascriptInterface public void instrument(int ticket,int op,int id,int level){
    if(foreground)board.instrument(ticket,op,id,level);
   }

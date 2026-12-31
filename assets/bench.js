@@ -27,7 +27,7 @@ const bench=(()=>{
  let volume=25,brightness=60,strip=5,streamTime=0,traceAt=0,boardNotice='',soundNote='',lastCheck=''
  let pulseRows=[], micRows=[],peak=null,lastDraw=0
  let lightAction=''
- const fwText=()=>ready()?(snapshot.extended?'02.7':'02.6'):'BLE'
+ const fwText=()=>ready()?(snapshot.rgb?'02.8':snapshot.extended?'02.7':'02.6'):'BLE'
  function open(opening){
   if(opening)page='sync'
   tools.classList.add('hardware')
@@ -50,6 +50,7 @@ const bench=(()=>{
   if(page==='mic')resetMeter()
   for(const b of tools.querySelectorAll('[data-tool]'))b.setAttribute('aria-current',b.dataset.tool===page?'page':'false')
   $('#hwPage').innerHTML=({sync:syncPage,audio:soundPage,pulse:pulsePage,mic:micPage,light:lampPage})[page]()
+  if(page==='light')stripColor.mount()
   $('#inside').scrollTop=0;notice('');lastCheck=''
   paint()
  }
@@ -68,6 +69,7 @@ const bench=(()=>{
    <div class="hwCard settingRows">
     ${flag(duo('练习时同步灯光','Mirror light'),'setMirror(this.checked)',mirror,'mirrorToggle')}
     <button id="paceEdit" class="settingBtn" onclick="panel(3)"><span>吸气 ${durations[9]} 秒　吹气 ${durations[10]} 秒</span><em>调整 · Edit ›</em></button></div>
+   <button id="syncColors" hidden onclick="bench.go('light')"></button>
    <button id="startFilm" class="film" onclick="bench.film()">开始同步练习 <small>Start guided breaths</small></button>
    <details class="moreInfo"><summary>连接详情 · Connection</summary>
     <div class="dataRow"><span>收到数据 <em>Frames</em></span><b id="hwStats"></b></div>
@@ -85,7 +87,7 @@ const bench=(()=>{
    <div class="hwCard">${slider('spGain','陶埙音量 · Volume',volume,'gain')}
    ${note('先把陶埙放在桌上，从低音量试听。','Start low. Keep the speaker away from your ear.')}</div>
    <button class="film" id="playChime" onclick="bench.play(17)">播放两声测试音 <small>Two test tones</small></button>
-   ${note('这里控制陶埙内的扬声器。手机端的音量在 App 设置里调。','Remote 100% = 20% digital peak. Phone volume is separate.')}`
+   ${note('这里控制陶埙内的扬声器。手机端的音量在 App 设置里调。','Start low. The phone volume is separate.')}`
  }
  function pulsePage(){
   const h=(side,c,e)=>`<div class="hwCard pulseCard ${side}"><div class="handLine"><b>${c}<em>${e}</em></b><span id="${side}State">等待连接</span></div>
@@ -109,21 +111,25 @@ const bench=(()=>{
    ${note('这里显示陶埙收音强弱。演示节奏由手机控制，收音不会切换阶段。','The meter never advances the animation.')}`
  }
  function lampPage(){
-  return `<div class="hwTitle"><b>两条灯带</b><em>Light strips</em></div>
+  return `<div class="hwTitle stripTitle"><b>灯带调色</b><em>Light strips</em></div>
    <div class="twins strips">
     ${['A','B'].map((name,i)=>`<div class="stripLine"><b>${name}</b><div class="cells" id="row${i}">${'<i></i>'.repeat(12)}</div></div>`).join('')}
     <div class="readLine"><span id="lampSource">等待测试</span><b id="lampMask">—</b></div>
    </div>
    <div class="taskHint" id="lampHint"></div>
    <div class="choices" id="stripPick">${[3,4,5].map((v,i)=>btn('strip'+v,['仅 A','仅 B','一起亮'][i],['A only','B only','Both'][i],'strip('+v+')',v===strip)).join('')}</div>
-   <div class="hwCard">${slider('holdLevel','暖白亮度 · Brightness',brightness,'bright')}</div>
-   ${seg(btn('steady','亮 30 秒','Hold light','hold()',true),btn('offNow','全部熄灭','Lights off','cancel(true)'))}
-   ${note('按灯带接线标号分别检查。100% 对应原固件的低亮暖白上限。','Leaving this page stops the test. USB control has priority.')}
+   ${stripColor.markup()}
+   <div id="oldBrightness" class="hwCard" hidden>${slider('holdLevel','暖白亮度 · Brightness',brightness,'bright')}
+   ${note('当前固件仅支持低亮暖白，升级至 02.8 可自由调色。','Color requires firmware 02.8.')}</div>
+   <div class="rgbSticky">${seg(btn('steady','亮 30 秒','Hold light','hold()',true),btn('offNow','全部熄灭','Lights off','cancel(true)'))}</div>
+   ${stripColor.extra()}
    <details class="moreInfo"><summary>跟随动画的亮度 · Light curve</summary>${boxOf(numeric('floor','最低亮度','Min light','%'),numeric('ceiling','最高亮度','Max light','%'),numeric('gamma','曲线指数','Gamma'))}</details>`
  }
 
  function action(op,id,value=0){
-  if(watched&&window.Host?.instrument&&snapshot?.extended)window.Host.instrument(ticket,op,id,value)
+  if(!watched||!snapshot?.extended)return
+  if(op>=1&&op<=5&&stripColor.enabled())stripColor.wire(op,id,value)
+  else window.Host?.instrument?.(ticket,op,id,value)
  }
  function measure(kind){
   if(!isOpen()||!ready()||command||ending||voice)return false
@@ -150,15 +156,21 @@ const bench=(()=>{
   if(!measure('quick'))return
   emit(1,curve(0));paint()
  }
+ function changed(){
+  syncResult=null
+  if(command?.kind==='lamp'&&stripColor.enabled())emit(strip,1000)
+  paint()
+ }
+ function mirrorRGB(out,v){action(out?2:1,serial(),v)}
  function hold(){
   if(!measure('lamp'))return
   if(!command.ext)strip=5
-  emit(strip,brightness*10);paint()
+  emit(strip,stripColor.enabled()?1000:brightness*10);paint()
  }
  function chooseStrip(v){
   if(v!==5&&!enhanced())return
   strip=v
-  if(command?.kind==='lamp')emit(strip,brightness*10)
+  if(command?.kind==='lamp')emit(strip,stripColor.enabled()?1000:brightness*10)
   paint()
  }
  function drive(out,value){
@@ -237,7 +249,7 @@ const bench=(()=>{
  }
  function bright(v){
   brightness=bound(Math.round(v),0,100);textAt('#holdLevelText',brightness+'%')
-  if(command?.kind==='lamp'){command.txAt=-1000;emit(strip,brightness*10)}
+  if(command?.kind==='lamp'){command.txAt=-1000;emit(strip,stripColor.enabled()?1000:brightness*10)}
  }
  function probeHands(){
   if(!enhanced()||probe||page!=='pulse'||!isOpen())return
@@ -312,7 +324,7 @@ const bench=(()=>{
   if(!tx||tx.op!==mode||tx.value!==value||at<tx.t)return
   r.tx.delete(token);r.rxAt=at;r.back=value;r.lit=mask;r.seen++
   r.tts.push(Math.round(at-tx.t));r.returned=Math.max(r.returned,value)
-  if(mode===1&&mask===3&&value>80)r.up=true
+  if(mode===1&&mask===(stripColor.enabled()?((stripColor.lit(3)?1:0)|(stripColor.lit(4)?2:0)):3)&&mask&&value>80)r.up=true
   if(mode===2&&r.up&&value+80<r.returned)r.down=true
  }
  function tick(t){
@@ -336,7 +348,7 @@ const bench=(()=>{
     else emit(ms<2000?1:2,curve(.5-.5*Math.cos(Math.PI*ms/2000)))
    }else if(r.kind==='lamp'){
     if(ms>=30000)finishTest(true)
-    else emit(strip,brightness*10)
+    else emit(strip,stripColor.enabled()?1000:brightness*10)
    }else if(holdTake){
     if(ms>20000&&preparing){endTake(false);return}
     textAt('#takePhase',preparing?'准备动画…':(id===9?'吸气 · 渐亮':'吹气 · 渐暗')+'　'+Math.max(0,stageLength-(performance.now()-stageStart)/1000).toFixed(1)+' s')
@@ -415,13 +427,16 @@ const bench=(()=>{
   }
   const mask=hw?report.mask:null
   for(let i=0;i<2;i++)$('#row'+i).classList.toggle('lit',!!(mask&(1<<i)))
+  const legacy=ready()&&!stripColor.enabled()
+  stripColor.display(legacy)
   textAt('#lampSource',hw?'灯带驱动回传 · Driver':ready()&&!ext?'02.6 · 请看实物':'等待回传')
   textAt('#lampMask',mask===null?'—':['均已熄灭','A','B','A + B'][mask])
-  textAt('#lampHint',issue||(!ready()?'连接后可测试灯带。':!ext?'02.6 仅支持两条同亮。单独测 A、B 需 02.7。':active?'剩余 '+Math.ceil((30000-time()+command.begin)/1000)+' 秒。切换灯带可看实物位置。':lightAction||'先选灯带，再按「亮 30 秒」。'))
-  disabled('steady',active||!ready()||issue||brightness===0)
+  textAt('#lampHint',issue||(!ready()?'可先调色。连接 02.8 后点亮灯带。':!ext?'02.6 仅支持两条同亮。单独测 A、B 需 02.7。':active?'剩余 '+Math.ceil((30000-time()+command.begin)/1000)+' 秒。拖动调色，切换页面自动熄灯。':lightAction||legacy?'点击下方按钮试灯。':'点亮后可实时调色。切换页面自动熄灯。'))
+  disabled('steady',active||!ready()||issue||(legacy?brightness===0:!stripColor.lit(strip)))
   disabled('offNow',!watched)
  }
  function paintSync(){
+  stripColor.sync()
   const r=command||ending,ok=ready(),ext=enhanced(),issue=lampIssue(),done=!r&&syncResult
   const showBack=ext&&r&&time()-r.rxAt<430
   const a=r?r.power:done?done.power:null,b=showBack?r.back:done?done.back:null
@@ -470,5 +485,5 @@ const bench=(()=>{
   if(page==='audio')paintSound()
  }
  return {open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
-  quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
+  changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

@@ -18,9 +18,11 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 | 扬声器 · Speaker | 把陶埙放在桌上，远离耳朵，低音量起试。点「播放埙声」播放固件内同一段 11.2 秒录音，或「播放两声测试音」。可调陶埙音量、立即停止。此页不会用手机喇叭代播。 |
 | 心率 · Pulse | 左右手分别看接触状态、估算 bpm、红光、红外与脉搏波。只有稳定的节律显示估算 bpm。单路缺失可重新探测。 |
 | 麦克风 · Mic | 显示电平、峰值、收音曲线，可选择在呼吸画面显示电平。手机决定节奏，麦克风不会触发任何阶段。 |
-| 灯带 · Lights | 单独测试 A、B 或同时点亮，调节暖白亮度。最长 30 秒，可随时熄灭。底部可展开动画的最低、最高亮度和曲线。 |
+| 灯带 · Lights | 02.8 支持自由选色、HEX、色序与 0–100% 亮度。点「同调」切到「分调」，分别选 A 和 B。再点「分调」会把当前选中的颜色及亮度复制给另一条。手动亮 30 秒，可随时熄灭。 |
 
-02.7 返回灯带驱动执行状态。测试页只匹配当轮命令序号、模式及亮度，显示收到的驱动反馈及通信往返时间。实际发光和出声要看、听实物。电脑端占用灯光时，在整机测试台点「交还手机」。蓝牙只在用户主动连接后于前台使用。离开测试页停止手动试灯、试音，转到后台关闭链路。重新连接不会补播。
+「仅 A / 仅 B / 一起亮」选择手动测试范围。两路颜色及亮度上限在本机保存，同步对灯和正式练习共用。需要单路参与练习时，把另一路峰值调至 0%。动画亮度曲线按已设峰值的百分比运行。默认 GRB 和 6% 暖白。先低亮度试灯，USB 供电下避免满白。切换色序可校正颜色。旧板保留低亮暖白。
+
+02.7 及以上返回灯带驱动执行状态。测试页只匹配当轮命令序号、模式及亮度，显示收到的驱动反馈及通信往返时间。实际发光和出声要看、听实物。电脑端占用灯光时，在整机测试台点「交还手机」。蓝牙只在用户主动连接后于前台使用。离开测试页停止手动试灯、试音，转到后台关闭链路。重新连接不会补播。
 
 **兼容 02.6**。旧版可以跟随手机做双灯同步，提供两侧状态、稳定时的估计值以及收音强弱。无法提供灯光回报、扬声器遥控、单条灯带或原始光学读数。App 会按固件能力开放功能。手机的更新只安装 APK，板端由本机独立更新。
 
@@ -30,7 +32,7 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 正常练习和练后回顾的埙声在手机播放。第 15 屏可以重听，点「完成」回到首页。回顾默认示例为 3 分钟、18 次呼吸、每分钟 6 次、HRV 42 到 56 ms，与蓝牙调试数据独立。设备的心率读数不改变音色。App 不上传音频、传感器读数或设备标识。
 
-To check the instrument, hold the top center for 1.2 seconds and choose Connect. Compare the two light indicators with the actual lamp. Speaker controls only operate the instrument on firmware 02.7. The mic is a meter. The phone runs the breathing clock independently. Tap App settings for rehearsal and updates.
+To check the instrument, hold the top center for 1.2 seconds and choose Connect. Compare the two light indicators with the actual lamp. Speaker controls only operate the instrument on firmware 02.7 and later. The mic is a meter. The phone runs the breathing clock independently. Tap App settings for rehearsal and updates.
 
 ## BLE GATT · legacy and extended instruments
 
@@ -46,12 +48,16 @@ Notifications contain 20 bytes, little-endian, approximately every 40 ms. Versio
 
 Light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
 
+### Firmware 02.8
+
+The basic frame advertises color with flag bits 5 and 7 set. Color commands are 12 bytes. Byte 0 is 0x29, byte 1 is a lighting opcode (1–5), then a nonzero request ID and a phase level (0–1000), both little-endian u16. Bytes 6–8 and 9–11 carry the selected peak wire values for A and B, respectively. Each output channel rounds peak × phase / 1000. Manual tests use phase 1000. The existing execution report identifies the command, phase and active strips. Acknowledgments indicate driver state only. Legacy peers keep the original warm white controls.
+
 ### Firmware 02.7
 
 All fields are little-endian. The extension requires a fresh version 1 frame with the feature bit set. The original four-byte light command continues to work.
 
 - Command (6 bytes): 0x27, opcode u8, nonzero request ID u16, value u16. Opcodes 0–5 turn off, ramp up, ramp down, select strip A, select B or select both. Levels range from 0 to 1000.
-- Opcodes 16 and 17 start the built-in recording and test tones. Opcode 18 renews the matching playback and adjusts its gain (0–100, limited to 20% digital peak on device). Opcode 19 mutes. Opcode 32 reprobes both sensors, 33 subscribes temporarily to pulse traces and 127 stops phone-driven outputs. A dropped audio heartbeat stops playback after 1.25 seconds.
+- Opcodes 16 and 17 start the built-in recording and test tones. Opcode 18 renews the matching playback and adjusts its gain (0–100, 02.7 caps gain at 20%, 02.7.1 and later reach that gain at 65% and allow full digital scale at 100%). Opcode 19 mutes. Opcode 32 reprobes both sensors, 33 subscribes temporarily to pulse traces and 127 stops phone-driven outputs. A dropped audio heartbeat stops playback after 1.25 seconds.
 - Driver report (20 bytes): 0x27, flags u8, light request u16, level u16, mode u8, active strip mask u8, audio source u8, gain u8, audio request u16, probe request u16, elapsed audio milliseconds u16 and boot u32. On-demand audio initialization may leave the amplifier bit clear before the first play request.
 - Optical trace (20 bytes): 0x28, valid mask u8, sequence u16 then left and right groups of red u24, IR u24 and signed pulse i16. Only consumed under a matching frame sequence. Full-scale optical readings are 18-bit. No microphone recording or audio stream crosses BLE.
 

@@ -30,7 +30,7 @@ final class Xun {
   static int hand(byte state){return state>=0&&state<=4?state:-1;}
   // This is built exclusively from local numeric and boolean primitives.
   String json(){
-   return "{\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
+   return "{\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
     +",\"active\":"+((flags&4)!=0)+",\"warm\":"+((flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
     +",\"extended\":"+extended+",\"mic\":"+mic+",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }
@@ -55,6 +55,17 @@ final class Xun {
   final String fields;
   final long received;
   Extra(boolean trace,String fields,long at){this.trace=trace;this.fields=fields;received=at;}
+ }
+ boolean rgb(){return extended()&&(last.flags&128)!=0;}
+ static byte[] colors(int op,int id,int level,int a,int b){
+  if(op<1||op>5||((a|b)&0xff000000)!=0)throw new IllegalArgumentException();
+  byte[] data=java.util.Arrays.copyOf(command(op,id,level),12);
+  data[0]=0x29;
+  for(int i=0;i<3;i++){
+   int shift=16-8*i;
+   data[6+i]=(byte)(a>>>shift);data[9+i]=(byte)(b>>>shift);
+  }
+  return data;
  }
  boolean extended(){return last!=null&&last.extended;}
  Extra extra(byte[] bytes,long now){
