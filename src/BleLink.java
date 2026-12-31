@@ -279,6 +279,17 @@ final class BleLink {
   }catch(RuntimeException e){problem(e);}
  }
 
+ void timed(int key,int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
+  long at=now();
+  io.post(()->{
+   if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.clock())return;
+   long t=now();
+   if(t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS)return;
+   try{lights.timed(Xun.timed(op,id,duration,elapsed,a,b,lo,hi,gamma20,profile),at);}
+   catch(IllegalArgumentException bad){return;}
+   if(!lights.busy()&&lights.waitMs(t)==0)drain();
+  });
+ }
  void colors(int key,int op,int id,int level,int a,int b){
   long at=now();
   io.post(()->{
@@ -325,7 +336,7 @@ final class BleLink {
    try{
     boolean ok;
     writeAt=t;
-    int type=frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
+    int type=frame[0]==0x2a||frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
     if(Build.VERSION.SDK_INT>=33)ok=gatt.writeCharacteristic(lamp,frame,type)==BluetoothStatusCodes.SUCCESS;
     else{lamp.setWriteType(type);lamp.setValue(frame);ok=gatt.writeCharacteristic(lamp);}
     if(!ok){lights.complete(false);lost();return;}

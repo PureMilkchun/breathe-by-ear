@@ -30,8 +30,8 @@ final class Xun {
   static int hand(byte state){return state>=0&&state<=4?state:-1;}
   // This is built exclusively from local numeric and boolean primitives.
   String json(){
-   return "{\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
-    +",\"active\":"+((flags&4)!=0)+",\"warm\":"+((flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
+   return "{\"clock\":"+(extended&&(flags&136)==136)+",\"rgb\":"+(extended&&(flags&128)!=0)+",\"tick\":"+tick+",\"boot\":"+boot+",\"seq\":"+seq+",\"reset\":"+reset+",\"level\":"+level+",\"flags\":"+(flags&7)
+    +",\"active\":"+((flags&4)!=0)+",\"warm\":"+(!extended&&(flags&8)!=0)+",\"masked\":"+((flags&16)!=0)
     +",\"extended\":"+extended+",\"mic\":"+mic+",\"left\":["+left+","+leftBpm+"],\"right\":["+right+","+rightBpm+"]}";
   }
  }
@@ -57,6 +57,18 @@ final class Xun {
   Extra(boolean trace,String fields,long at){this.trace=trace;this.fields=fields;received=at;}
  }
  boolean rgb(){return extended()&&(last.flags&128)!=0;}
+ boolean clock(){return rgb()&&(last.flags&8)!=0;}
+ // 02.9: timestamps are 2 ms units. A repeated token is a watchdog
+ // refresh or a late join, never a new brightness sample.
+ static byte[] timed(int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
+  if((op!=1&&op!=2)||duration<1000||duration>120000||elapsed<0||elapsed>duration||
+    lo<0||lo>=hi||hi>100||gamma20<8||gamma20>60||profile<0||profile>1)
+    throw new IllegalArgumentException();
+  byte[] rgb=colors(op,id,0,a,b);
+  return ByteBuffer.allocate(18).order(ByteOrder.LITTLE_ENDIAN).put((byte)0x2a)
+   .put((byte)op).putShort((short)id).putShort((short)(duration/2)).putShort((short)(elapsed/2))
+   .put(rgb,6,6).put((byte)lo).put((byte)hi).put((byte)gamma20).put((byte)profile).array();
+ }
  static byte[] colors(int op,int id,int level,int a,int b){
   if(op<1||op>5||((a|b)&0xff000000)!=0)throw new IllegalArgumentException();
   byte[] data=java.util.Arrays.copyOf(command(op,id,level),12);

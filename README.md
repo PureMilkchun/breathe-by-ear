@@ -8,6 +8,10 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 在 Android 11 或更新版本上打开安装包。首次打开默认英文和松石。首页右上角可切换中文。把手机放在面前，选好环境声，点「先聊一会儿」或「直接呼吸」。捧起陶埙后无需点按。演示时屏幕保持常亮。按系统返回键可回到首页。
 
+## 1.8.0 · 板端计时
+
+连接 02.9 后，「同步」页显示「板端计时 · Local」。快速对灯、跟动画测一轮和正式定时练习都由手机决定阶段与时长，陶埙本地计算每一步亮度。两侧继续分别显示手机目标和板端驱动回报。实际灯光请看实物。旧固件及临时手动模拟仍走逐次亮度指令。
+
 ## 现场用手机测硬件 · Hardware
 
 **长按手机屏幕顶部中央约 1.2 秒 → 连接 → 允许附近设备。** 即使隐藏顶部标志，入口仍然有效。看到「数据连通」和固件版本后，直接选底部硬件。打开测试台会暂停练习，左上角返回可继续。
@@ -18,7 +22,7 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 | 扬声器 · Speaker | 把陶埙放在桌上，远离耳朵，低音量起试。点「播放埙声」播放固件内同一段 11.2 秒录音，或「播放两声测试音」。可调陶埙音量、立即停止。此页不会用手机喇叭代播。 |
 | 心率 · Pulse | 左右手分别看接触状态、估算 bpm、红光、红外与脉搏波。只有稳定的节律显示估算 bpm。单路缺失可重新探测。 |
 | 麦克风 · Mic | 显示电平、峰值、收音曲线，可选择在呼吸画面显示电平。手机决定节奏，麦克风不会触发任何阶段。 |
-| 灯带 · Lights | 02.8 支持自由选色、HEX、色序与 0–100% 亮度。点「同调」切到「分调」，分别选 A 和 B。再点「分调」会把当前选中的颜色及亮度复制给另一条。手动亮 30 秒，可随时熄灭。 |
+| 灯带 · Lights | 02.8 起支持自由选色、HEX、色序与 0–100% 亮度。点「同调」切到「分调」，分别选 A 和 B。再点「分调」会把当前选中的颜色及亮度复制给另一条。手动亮 30 秒，可随时熄灭。 |
 
 「仅 A / 仅 B / 一起亮」选择手动测试范围。两路颜色及亮度上限在本机保存，同步对灯和正式练习共用。需要单路参与练习时，把另一路峰值调至 0%。动画亮度曲线按已设峰值的百分比运行。默认 GRB 和 6% 暖白。先低亮度试灯，USB 供电下避免满白。切换色序可校正颜色。旧板保留低亮暖白。
 
@@ -46,7 +50,20 @@ The phone scans by service UUID only. The peripheral may advertise without a nam
 
 Notifications contain 20 bytes, little-endian, approximately every 40 ms. Version u8, flags u8 (flat, clipped, blowing, warm, masked in bits 0–4), sequence u16, tick u32, dBFS ×10 i16, left and right state u8 each, left and right bpm u16 each, boot u32. State 255 means absent. Only state 3 and a positive estimate show bpm. Duplicate and malformed notifications are discarded. Stale samples expire after 300 ms. In version 02.7 flag bit 5 marks the extension and bit 6 marks a missing mic sample. The app ignores legacy breath classifications. A new boot invalidates outstanding tests.
 
-Light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
+Legacy light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blow), and little-endian level 0–1000. The queue renews the current level during a hold, targets 65 ms, discards superseded brightness and prioritizes `01 00 00 00` on stop. Firmware drops phone control on disconnect or after 800 ms without new commands. USB manual control has priority. GATT delivery alone cannot confirm a physical lighting effect.
+
+### Firmware 02.9
+
+On extended RGB boards, flags masked with 0xA8 equal 0xA8 for a local phase clock. Bit 3 indicates warm-up only on legacy boards. The 18-byte phase write fits the default MTU. Multibyte integers are little-endian.
+
+| Bytes | Value |
+| --- | --- |
+| 0–3 | 0x2A, direction (1 rise or 2 fall), nonzero u16 phase ID |
+| 4–7 | Duration and elapsed time as two u16 values in 2 ms units, maximum 120 s |
+| 8–13 | Three ordered peak channel bytes per strip, A then B |
+| 14–17 | Minimum and maximum percent, gamma multiplied by 20, curve (0 quick or 1 breathing) |
+
+The first packet starts a local timer from the given offset. Repeating the same phase ID renews the 800 ms watchdog without moving the clock. The phone aims for a 240 ms renewal interval. The peripheral can join mid-phase using the offset after reconnect. It reports its own target level and phase ID via 0x27. Explicit off, disconnect and USB override take precedence. Use the existing 0x29 path for manual color testing.
 
 ### Firmware 02.8
 

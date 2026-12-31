@@ -14,6 +14,7 @@ final class LightSender {
  void colors(int op,int id,int level,int a,int b,long now){
   queue(Xun.colors(op,id,level,a,b),now);
  }
+ void timed(byte[] phase,long now){queue(phase,now);}
  private void queue(byte[] v,long now){
   int op=v[1]&255;
   if(op==127){stop=v;next=mute=action=extra=null;return;}
@@ -49,7 +50,15 @@ final class LightSender {
    action=extra=null;
    if(next==null||submitted>=0&&now-submitted<INTERVAL_MS)return null;
    if(now-freshAt>=Xun.FRESH_MS){next=null;return null;}
-   v=next;submitted=now;
+   v=next;
+   if(v.length==18&&v[0]==0x2a){
+    // Never auto-repeat a phase. The foreground owner renews its lease.
+    next=null;
+    int span=(v[4]&255)|((v[5]&255)<<8),elapsed=(v[6]&255)|((v[7]&255)<<8);
+    elapsed=Math.min(span,elapsed+(int)((now-freshAt)/2));
+    v[6]=(byte)elapsed;v[7]=(byte)(elapsed>>>8);
+   }
+   submitted=now;
   }
   writing=v[1]&255;
   return v;

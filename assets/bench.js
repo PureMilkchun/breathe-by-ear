@@ -27,7 +27,7 @@ const bench=(()=>{
  let volume=25,brightness=60,strip=5,streamTime=0,traceAt=0,boardNotice='',soundNote='',lastCheck=''
  let pulseRows=[], micRows=[],peak=null,lastDraw=0
  let lightAction=''
- const fwText=()=>ready()?(snapshot.rgb?'02.8':snapshot.extended?'02.7':'02.6'):'BLE'
+ const fwText=()=>ready()?(snapshot.clock?'02.9':snapshot.rgb?'02.8':snapshot.extended?'02.7':'02.6'):'BLE'
  function open(opening){
   if(opening)page='sync'
   tools.classList.add('hardware')
@@ -139,6 +139,33 @@ const bench=(()=>{
    tts:[],up:false,down:false,seen:0,peak:0,returned:0,deadline:0}
   testing=1;return true
  }
+ // One clock per stage. Renew the same token, never stream brightness.
+ const clockReady=()=>fresh()&&snapshot.clock&&stripColor.enabled()&&typeof window.Host?.timed==='function'
+ let mirrorPhase={}
+ function timed(r,op,seconds,dt,profile,value){
+  const t=time(),ms=Math.round(seconds*1000),offset=bound(Math.round(dt*1000),0,ms)
+  const stamp=[ticket,snapshot.boot,op,ms,profile].join('/')
+  let p=r.clock
+  if(!p||p.stamp!==stamp||offset+40<p.offset){
+   p=r.clock={stamp,id:serial(),at:-1000,offset}
+   if(r.tx)r.tx.set(p.id,{t,op,local:true,confirmed:false})
+  }
+  r.power=value;r.mode=op;r.peak=Math.max(r.peak||0,value)
+  if(t-p.at<240)return
+  p.at=t;p.offset=offset
+  window.Host.timed(ticket,op,p.id,ms,offset,stripColor.pack(0),stripColor.pack(1),
+    tune.floor,tune.ceiling,Math.round(20*tune.gamma),profile)
+ }
+ function clockMirror(out,dt,span,power){
+  if(!clockReady())return false
+  timed(mirrorPhase,out?2:1,span,dt,1,curve(power));return true
+ }
+ function resetClock(){mirrorPhase={}}
+ function quickStep(ms){
+  const op=ms<2000?1:2,v=curve(.5-.5*Math.cos(Math.PI*ms/2000))
+  if(clockReady())timed(command,op,2,ms/1000-(op-1)*2,0,v)
+  else emit(op,v)
+ }
  function emit(op,value){
   const r=command,now=time()
   if(!r||!ready()||suspended)return
@@ -154,7 +181,7 @@ const bench=(()=>{
  function quick(){
   if(command){cancel(true);return}
   if(!measure('quick'))return
-  emit(1,curve(0));paint()
+  quickStep(0);paint()
  }
  function changed(){
   syncResult=null
@@ -173,9 +200,10 @@ const bench=(()=>{
   if(command?.kind==='lamp')emit(strip,stripColor.enabled()?1000:brightness*10)
   paint()
  }
- function drive(out,value){
+ function drive(out,value,dt,span){
   if(!holdTake||!command||preparing)return
-  emit(out?2:1,value)
+  if(clockReady())timed(command,out?2:1,span,dt,1,value)
+  else emit(out?2:1,value)
  }
  function one(){
   if(!measure('take'))return
@@ -321,11 +349,13 @@ const bench=(()=>{
   if(flags&(4|16)){cancel(false);return}
   if(ending&&token===ending.token&&mode===0&&mask===0&&value===0){result(true);return}
   const tx=r.tx.get(token)
-  if(!tx||tx.op!==mode||tx.value!==value||at<tx.t)return
-  r.tx.delete(token);r.rxAt=at;r.back=value;r.lit=mask;r.seen++
-  r.tts.push(Math.round(at-tx.t));r.returned=Math.max(r.returned,value)
-  if(mode===1&&mask===(stripColor.enabled()?((stripColor.lit(3)?1:0)|(stripColor.lit(4)?2:0)):3)&&mask&&value>80)r.up=true
-  if(mode===2&&r.up&&value+80<r.returned)r.down=true
+  if(!tx||tx.op!==mode||at<tx.t||(tx.local?token!==r.clock?.id:tx.value!==value))return
+  if(!tx.local)r.tx.delete(token)
+  if(!tx.confirmed){r.tts.push(Math.round(at-tx.t));tx.confirmed=true}
+  r.rxAt=at;r.back=value;r.lit=mask;r.seen++
+  r.returned=Math.max(r.returned,value)
+  if(mode===1&&mask===(stripColor.enabled()?((stripColor.lit(3)?1:0)|(stripColor.lit(4)?2:0)):3)&&mask&&value>0)r.up=true
+  if(mode===2&&r.up&&value+Math.min(80,(tune.ceiling-tune.floor)*4)<r.returned)r.down=true
  }
  function tick(t){
   if(!ready())return
@@ -345,7 +375,7 @@ const bench=(()=>{
    const r=command,ms=t-r.begin
    if(r.kind==='quick'){
     if(ms>=4000)finishTest(true)
-    else emit(ms<2000?1:2,curve(.5-.5*Math.cos(Math.PI*ms/2000)))
+    else quickStep(ms)
    }else if(r.kind==='lamp'){
     if(ms>=30000)finishTest(true)
     else emit(strip,stripColor.enabled()?1000:brightness*10)
@@ -446,10 +476,10 @@ const bench=(()=>{
   textAt('#appPower',pct(a));textAt('#boardPower',pct(b))
   $('#sendGlow').style.setProperty('--lit',done?0:(a||0)/1000)
   $('#recvGlow').style.setProperty('--lit',done?0:(b||0)/1000)
-  textAt('#checkReturn',done?.good?'已停灯 · 往返中位数':'指令往返 · Round trip')
   const ms=r?r.tts.at(-1):done?done.ms:null
+  textAt('#checkReturn',clockReady()?'板端计时 · Local':done?.good?'已停灯 · 往返中位数':'指令往返 · Round trip')
   textAt('#roundTrip',Number.isFinite(ms)?ms+' ms':'— ms')
-  textAt('#syncHint',issue||(!ok?'连接陶埙后，先看手机和实物能否一起亮暗。':r?ext?'右侧来自灯带驱动，实际亮度请看陶埙。':'看左侧和实物是否同步。02.6 无亮度回传。':done?done.msg:!ext?'02.6 只能目视对灯。升级 02.7 可看右侧回传。':'先用 4 秒对灯，再按当前节奏试一轮。'))
+  textAt('#syncHint',issue||(!ok?'连接陶埙后，先看手机和实物能否一起亮暗。':r?ext?'右侧来自灯带驱动，实际亮度请看陶埙。':'看左侧和实物是否同步。02.6 无亮度回传。':done?done.msg:!ext?'02.6 只能目视对灯。升级 02.7 可看右侧回传。':clockReady()?'陶埙本地调光 · Board clock。先用 4 秒对灯，再按当前节奏试一轮。':'先用 4 秒对灯，再按当前节奏试一轮。'))
   set('testLED',command?'停止测试':'快速对灯',command?'Stop':'4 s test')
   disabled('testLED',!ok||ending||!!issue&&!command)
   disabled('testTake',!ok||!!r||issue)
@@ -484,6 +514,6 @@ const bench=(()=>{
   if(page==='mic')paintMic(redraw)
   if(page==='audio')paintSound()
  }
- return {open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
+ return {clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
   changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

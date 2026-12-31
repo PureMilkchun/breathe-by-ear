@@ -96,19 +96,22 @@ function setWave(value){
 // The shader owns the timed animation. Native writes are serialized and paced
 // independently of microphone samples. Never synthesize an LED acknowledgment.
 function sendPhase(out,dt,span,power){
- if(bench.take){bench.drive(out,curve(power));return}
+ if(bench.take){bench.drive(out,curve(power),dt,span);return}
  if(tools.open||!mirror||!auto||suspended||!watched||![9,10].includes(id)||!['online','stale'].includes(response))return
  const now=performance.now()
  if(sent&&now-sent<40)return
  sent=now;emitting=true
+ if(!manual&&bench.clockMirror(out,dt,span,power))return
  if(fresh()&&stripColor.enabled())bench.mirrorRGB(out,curve(power))
  else if(!snapshot?.rgb&&fresh())window.Host.phase(ticket,out?2:1,curve(power))
 }
 function endMirror(){
+ bench.resetClock()
  if(emitting&&watched)window.Host?.phase(ticket,0,0)
  sent=0;emitting=false
 }
 function clearReading(){
+ bench.resetClock()
  bench.clearTelemetry(); snapshot=null;signalAt=0;levels=[];updateMeter()
 }
 // A scene change only ends its light output. Keep the link during a session,

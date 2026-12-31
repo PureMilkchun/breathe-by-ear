@@ -154,8 +154,28 @@ public final class LinkCheck {
   q.colors(2,7,20,1,1,700);check(q.take(1000)==null);
   System.out.println("BLE 02.8 RGB capability, frame validation, expiry and stop priority OK");
  }
+ static void checkClock(){
+  Xun board=new Xun();
+  board.next(frame(1,100,7,0xa0),100);check(!board.clock());
+  Xun.Frame f=board.next(frame(2,140,7,0xa8),140);
+  check(board.clock()&&f.json().contains("\"clock\":true"));
+  byte[] first=Xun.timed(1,0x1234,6000,0,0xabcdef,0x090807,0,100,20,1);
+  expected(first,"2a013412b80b0000abcdef09080700641401");
+  LightSender queue=new LightSender();
+  queue.timed(first,1);byte[] packet=queue.take(41);
+  check(packet[6]==20);queue.complete(true);
+  check(queue.take(111)==null);
+  queue.timed(Xun.timed(2,2,120000,119998,0,1,50,99,60,0),120);
+  expected(queue.take(180),"2a02020060ea60ea00000000000132633c00");queue.complete(true);
+  queue.timed(first,190);queue.offer(0,3,0,191);expected(queue.take(191),"270003000000");
+  queue.complete(true);check(queue.take(390)==null);
+  for(int duration:new int[]{-20,999,120001}){
+   try{Xun.timed(1,1,duration,0,1,2,0,100,20,0);throw new AssertionError();}
+   catch(IllegalArgumentException good){}
+  }
+ }
  public static void main(String[] args)throws Exception{
-  checkDecoder();checkLights();checkHardware();checkColors();
+  checkDecoder();checkLights();checkHardware();checkColors();checkClock();
   System.out.println("BLE 02.6 decoder, 256 flag/status cases, wraparound, freshness, lamp and stop barrier OK");
   if(args.length!=0){
    // Optional cross-check with bytes emitted by a peripheral implementation.

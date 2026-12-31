@@ -107,5 +107,5 @@ const stripColor=(()=>{
   $('#oldBrightness').hidden=!legacy
   for(let i=0;i<2;i++)$('#row'+i).style.setProperty('--rgb',legacy?'#ffe2a9':'#'+pair[i].hex)
  }
- return {enabled,wire,lit,markup,extra,mount,link,choose,color,level,sequence,display,sync}
+ return {enabled,pack,wire,lit,markup,extra,mount,link,choose,color,level,sequence,display,sync}
 })()
