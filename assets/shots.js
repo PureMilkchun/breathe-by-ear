@@ -3,7 +3,7 @@
 const shots=(()=>{
  const plan=[
   ['A','发现微光','First glow','陶埙微亮，轻轻起伏一次。手机保持黑屏。'],
-  ['B','点开 App','Open app','点图标打开首页，点 Check in first 进入捧起提示。微光保持到换镜。'],
+  ['B','点开 App','Open app','点图标打开首页，点 Check in first 进入捧起提示。亮度保持到换镜。'],
   ['C','捧起提示','Hold gently','画面停在捧起提示，播放双手捧起的引导。'],
   ['B','双手捧起','Thumbs','听到拇指提示后将陶埙捧起，微光渐暗。'],
   ['C','手机提问','Question','只问第一句，停在问题画面。'],
@@ -22,7 +22,7 @@ const shots=(()=>{
   ['E','成品点灯','Light test','手机黑屏。陶埙按吸吹时长亮暗一轮。']
  ]
  const cameras={all:'全部',A:'窗侧',B:'肩后',C:'手机',D:'回答',E:'桌面'}
- const defaults={wait:2,glow:30,english:true,audio:true,short:true,shortEar:true,fullSide:false,icon:true}
+ const defaults={wait:2,openGlow:40,glow:30,english:true,audio:true,short:true,shortEar:true,fullSide:false,icon:true}
  let options={...defaults},filter='all',recent=0,scroll=0,session=null,pending=0,loading=0,issue=''
  const current=()=>tools.open&&currentTab===5
  const readInt=(key,lo,hi)=>bound(Math.trunc(Number(localStorage[key])||0),lo,hi)
@@ -30,6 +30,7 @@ const shots=(()=>{
   const v=JSON.parse(localStorage.shoot21||'{}')
   for(const k of Object.keys(defaults))if(typeof v[k]===typeof defaults[k])options[k]=v[k]
   if(![0,2,5,8].includes(options.wait))options.wait=2
+  options.openGlow=bound(Math.round(options.openGlow),1,100)
   options.glow=bound(options.glow,5,100)
   if(Object.hasOwn(cameras,localStorage.shootCam))filter=localStorage.shootCam
   recent=readInt('shootLast',0,18)
@@ -38,7 +39,14 @@ const shots=(()=>{
  const choices=(key,values)=>values.map(([val,label])=>`<button aria-pressed="${options[key]===val}" data-choice="${key}" onclick="shots.set('${key}',${val})">${label}</button>`).join('')
  function set(key,v){
   if(!current()||!Object.hasOwn(defaults,key)||loading)return
+  if(key==='openGlow')v=bound(Math.round(Number(v))||defaults.openGlow,1,100)
   options[key]=v;keep()
+  if(key==='openGlow'){
+   textAt('#shotOpenPeak',v+'%')
+   const hint=$('[data-shot="2"] .takeHint')
+   if(hint)hint.textContent=v+'%'
+   return
+  }
   if(key==='glow'){textAt('#shotPeak',v+'%');return}
   const top=$('#inside').scrollTop,expanded=$('#shotOptions').open
   fill();$('#shotOptions').open=expanded;$('#inside').scrollTop=top
@@ -72,7 +80,7 @@ const shots=(()=>{
   const t=durations[9]+' + '+durations[10]+'s'
   if(full(i))return t
   if(i===9||i===10)return '↓ '+durations[10]+'s'
-  return ['','微光','常亮','微光','渐暗','一句','静音','','','','','提示',options.shortEar?'三声 6s':'三声 11s','示例','无灯','断电','断电','实时'][i]
+  return ['','微光',options.openGlow+'%','微光','渐暗','一句','静音','','','','','提示',options.shortEar?'三声 6s':'三声 11s','示例','无灯','断电','断电','实时'][i]
  }
  function fill(){
   $('.cameras').innerHTML=Object.entries(cameras).map(([k,c])=>`<button data-camera="${k}" aria-pressed="${k===filter}" onclick="shots.select('${k}')">${k==='all'?'01–18':k}<small>${c}</small></button>`).join('')
@@ -89,14 +97,16 @@ const shots=(()=>{
     ${details('english','拍摄用英文','English')}
     ${details('audio','手机提示与埙声','Phone audio')}
     ${details('icon','02 从图标开始','App icon')}
+    <label class="shotLevel">02 点开亮度 · Brightness <b id="shotOpenPeak">${options.openGlow}%</b><input id="openGlow" type="range" min="1" max="100" step="1" value="${options.openGlow}" oninput="shots.set('openGlow',+this.value)"></label>
+    <p>只改 02。100% 对应 A、B 灯带各自的亮度上限。</p>
     ${details('fullSide','09 从吸气开始','Full cycle')}
     ${details('shortEar','12 样片三声 · 6 秒','Film edit')}
     <p>12 关闭样片时长后使用约 11 秒的完整埙声。静音只关闭出声，保留三次灯光起伏。</p>
     ${details('short','13 三次 · 一分钟','Sample')}
-    <label class="shotLevel">开场微光 · 相对灯色上限 <b id="shotPeak">${options.glow}%</b><input type="range" min="5" max="100" step="5" value="${options.glow}" oninput="shots.set('glow',+this.value)"></label>
+    <label class="shotLevel">01、03、04 微光 <b id="shotPeak">${options.glow}%</b><input type="range" min="5" max="100" step="5" value="${options.glow}" oninput="shots.set('glow',+this.value)"></label>
     <div class="shotGo">${option('调色 · Lights',"panel(1);bench.go('light')")}${option('节奏 · Timing',"panel(3)")}</div>
     <p>02 跟着手指点按，不等倒计时。其余镜头右下角轻点开始，长按约 1 秒回到首帧。结束后保留画面，再点可重拍。长按顶部中央或按返回键换镜。</p>
-    <p>02 拍摄期间微光常亮，提示仅播一次，返回选镜即停。01、03、04、09、10 最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯色和亮度上限沿用硬件页，明暗变化由陶埙计时。离开拍摄自动恢复原设置。</p>
+    <p>02 保持设定亮度到换镜，提示只播一次，返回选镜即停。01、03、04、09、10 最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯色和亮度上限沿用硬件页，明暗变化由陶埙计时。离开拍摄自动恢复原设置。</p>
     </div>
    </details>
    ${filter==='E'||filter==='all'&&recent>=14?'<div class="shotSafety">15、16 需要手动断电。屏幕变黑和熄灯都不会切断电源。</div>':''}
@@ -106,7 +116,7 @@ const shots=(()=>{
     return filter==='all'||cam===filter?`<button class="shotCard" data-shot="${i}" onclick="shots.arm(${i})" aria-label="${pad(i)} ${c} ${cam} ${msg}" ${i===recent?'aria-current="true"':''}>
      <span class="takeId">${pad(i)}</span><span class="takeName">${c}<small>${en}</small></span><span class="takeCam">${cam}</span><span class="takeHint">${sceneNote(i)}</span></button>`:''
    }).join('')}</div>
-   <div class="shotNotes">${plan.map(([cam,c,en,msg],i)=>filter==='all'||cam===filter?`<p><b>${pad(i+1)}</b>${i===8&&options.fullSide?'侧面拍完整轮，等吸完再靠近吹口。':i===1&&!options.icon?'在首页点第一项，进入捧起提示。微光保持到换镜。':msg}</p>`:'').join('')}</div>
+   <div class="shotNotes">${plan.map(([cam,c,en,msg],i)=>filter==='all'||cam===filter?`<p><b>${pad(i+1)}</b>${i===8&&options.fullSide?'侧面拍完整轮，等吸完再靠近吹口。':i===1&&!options.icon?'在首页点第一项，进入捧起提示。亮度保持到换镜。':msg}</p>`:'').join('')}</div>
    <p class="shotSafety">拆装请手动断电。17 需要真机信号，13 为样例。</p>`
   footer();paint()
  }
@@ -255,6 +265,7 @@ const shots=(()=>{
   if(session.i!==2)off(true)
   state('held')
  }
+ const openingLevel=i=>i===2?options.openGlow:upGlow()
  const upGlow=()=>bound(Math.round(tune.ceiling*options.glow/100),1,tune.ceiling)
  const dimOnly=i=>i===10||i===9&&!options.fullSide
  function first(i){
@@ -282,7 +293,7 @@ const shots=(()=>{
   r.hw=r.ticket===ticket&&fresh()&&(r.boot==null||r.boot===snapshot.boot)&&!bench.lampIssue()
   r.boot=snapshot?.boot
   if(i===17)signalPage()
-  if(i<=4)lamp(upGlow())
+  if(i<=4)lamp(openingLevel(i))
   else if(dimOnly(i))lamp(tune.ceiling)
   else if([7,8,9].includes(i))lamp(tune.floor)
   else off()
@@ -442,11 +453,11 @@ const shots=(()=>{
   if(r.state==='running'||r.state==='delay')return
   if(r.state==='held')ready()
   if(r.i===2&&!r.home){
-   r.home=true;frame(1);r.at=performance.now();lamp(upGlow());return
+   r.home=true;frame(1);r.at=performance.now();lamp(openingLevel(r.i));return
   }
   if(r.expired||r.lamp&&performance.now()-r.at>11500){
    if(dimOnly(r.i))lamp(tune.ceiling)
-   else if(r.i<=4)lamp(upGlow())
+   else if(r.i<=4)lamp(openingLevel(r.i))
    else if(full(r.i)&&r.i!==18)lamp(tune.floor)
    r.expired=false
   }

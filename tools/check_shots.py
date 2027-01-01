@@ -88,7 +88,7 @@ def run(browser,apk,w,h,theme,lang):
         check("!tools.open&&!auto&&shots.linked&&!manual&&mirror&&zh===false&&$('#shotMask').dataset.state==='ready'")
         check("voices.length===0 && $('#watchBar').hidden")
         if i in (1,2,3,4):
-            check("timers.length===1 && timers[0][1]===1 && timers[0][3]===timers[0][4] && timers[0][8]===30")
+            check("timers.length===1 && timers[0][1]===1 && timers[0][3]===timers[0][4] && timers[0][8]===%d" % (40 if i==2 else 30))
         if i in (9,10):
             check("id===10&&timers.length===1&&timers[0][8]===100")
         if i==2:
@@ -170,6 +170,22 @@ def run(browser,apk,w,h,theme,lang):
         check("tools.open&&currentTab===5&&!shots.active&&zh===savedLang&&manual&&!mirror&&tune.showMonitor&&id===1")
         assert not errors,errors
         print(theme,lang,i,"OK",flush=True)
+    # Imported dim settings and the skip-icon path must still use both configured strip peaks.
+    ev("$('#shotOptions').open=true")
+    check("$('#openGlow').value==='40'&&$('#shotOpenPeak').textContent==='40%'")
+    for brightness in (1,63,100):
+        ev(f"$('#openGlow').value={brightness};$('#openGlow').dispatchEvent(new Event('input'))")
+        check(f"$('#shotOpenPeak').textContent==='{brightness}%'&&JSON.parse(localStorage.shoot21).openGlow==={brightness}")
+        check(f"document.querySelector('[data-shot=\"2\"] .takeHint').textContent==='{brightness}%'")
+    ev("shots.set('icon',false);shots.set('glow',5);tune.ceiling=42;timers.length=0;shots.arm(2)")
+    wait_for(p,"shots.linked&&timers.length===1")
+    check("!$('#tapIcon')&&timers[0][8]===100&&timers[0][5]===stripColor.pack(0)&&timers[0][6]===stripColor.pack(1)")
+    ev("shots.tick(performance.now()+45000)")
+    check("timers.length===2&&timers[0].join()===timers[1].join()")
+    ev("backPressed();timers.length=0;shots.arm(3)")
+    wait_for(p,"shots.linked&&timers.length===1")
+    check("timers[0][8]===2&&tune.ceiling===42")
+    ev("backPressed();tune.ceiling=100;shots.set('glow',30);shots.set('icon',true)")
     # Standalone program must contain just one round.
     ev("plans.length=0;shots.set('audio',false);shots.set('fullSide',true);shots.set('english',false);shots.arm(9)")
     wait_for(p,"shots.active")
