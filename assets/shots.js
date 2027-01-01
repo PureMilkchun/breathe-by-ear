@@ -94,7 +94,7 @@ const shots=(()=>{
     <label class="shotLevel">开场微光 · 相对灯色上限 <b id="shotPeak">${options.glow}%</b><input type="range" min="5" max="100" step="5" value="${options.glow}" oninput="shots.set('glow',+this.value)"></label>
     <div class="shotGo">${option('调色 · Lights',"panel(1);bench.go('light')")}${option('节奏 · Timing',"panel(3)")}</div>
     <p>02 跟着手指点按，不等倒计时。其余镜头右下角轻点开始，长按约 1 秒回到首帧。结束后保留画面，再点可重拍。长按顶部中央或按返回键换镜。</p>
-    <p>01–04 的微光、09 和 10 的高亮最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯光沿用硬件页的颜色和同步方式。离开拍摄自动恢复原设置。</p>
+    <p>01–04 的微光、09 和 10 的高亮最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯色和亮度上限沿用硬件页，明暗变化由陶埙计时。离开拍摄自动恢复原设置。</p>
     </div>
    </details>
    ${filter==='E'||filter==='all'&&recent>=14?'<div class="shotSafety">15、16 需要手动断电。屏幕变黑和熄灯都不会切断电源。</div>':''}
@@ -117,7 +117,7 @@ const shots=(()=>{
   if(!current()||!$('#shotLink'))return
   const ok=fresh(),alert=ok&&bench.lampIssue(),s=$('.shotStatus')
   s.classList.toggle('ok',!!ok&&!alert);s.classList.toggle('warn',!!alert)
-  textAt('#shotLink',alert||(ok?(stripColor.enabled()&&!stripColor.lit(5)?'灯色上限为零 · Lights off':`Lull-0617 · ${bench.fwText()} · ${bench.live()?'实时跟随':'已连接'}`):watched?linkNames[response]:'未连陶埙 · 仅手机预演'))
+  textAt('#shotLink',alert||(ok?(stripColor.enabled()&&!stripColor.lit(5)?'灯色上限为零 · Lights off':`Lull-0617 · ${bench.fwText()} · ${bench.clockReady()?'陶埙计时':'预制灯光需 02.9+'}`):watched?linkNames[response]:'未连陶埙 · 仅手机预演'))
   textAt('#shotConnect',watched?'断开':pendingBLE?'授权中':'连接陶埙')
   $('#shotConnect').disabled=!!pendingBLE||!!loading
   $('#blackout')?.toggleAttribute('disabled',!ok)
@@ -136,20 +136,20 @@ const shots=(()=>{
  const linked=()=>!!session?.hw&&watched&&ticket===session.ticket&&snapshot?.boot===session.boot
  function disconnect(){
   if(!session?.hw)return
+  if(watched&&ticket===session.ticket)window.Host?.phase(ticket,0,0)
   session.hw=false;issue='联动中断，清场后请检查连接 · Check link'
   session.trace=[];session.lastTrace=0;plot()
  }
- function lamp(v,force=false){
+ // Send fixed poses or clocked envelopes only. No WebView brightness loop.
+ function lamp(level){
   const r=session
   if(!r)return
-  r.lamp=v
-  if(!linked()||!fresh()||suspended||!force&&performance.now()-r.tx<100)return
-  r.tx=performance.now()
-  bench.shotLamp(bound(Math.round(v),0,1000))
+  r.lamp=level
+  if(linked()&&!suspended)bench.shotHold(level)
  }
- function off(){
-  if(emitting)endMirror()
-  if(session)lamp(0,true)
+ function off(natural=false){
+  if(emitting){endMirror(natural);if(session)session.lamp=0}
+  else if(session?.lamp)lamp(0)
  }
  function tick(t){
   const r=session
@@ -160,10 +160,7 @@ const shots=(()=>{
    if(t-r.stream>780){bench.shotWave();r.stream=t}
    if(t-r.lastPlot>75)plot()
   }
-  if(r.lamp>0){
-   if(r.state==='ready'&&t-r.at>30000){lamp(0,true);r.expired=true}
-   else if(t-r.tx>180)lamp(r.lamp)
-  }
+  if(r.lamp>0&&r.state==='ready'&&t-r.at>30000){lamp(0);r.expired=true}
  }
  function trace(x,at){
   const r=session
@@ -227,7 +224,7 @@ const shots=(()=>{
  function cancelJobs(){
   const r=session
   if(!r)return
-  r.gen++;clearTimeout(r.next);cancelAnimationFrame(r.fade)
+  r.gen++;clearTimeout(r.next)
   clearScene();wind.stop();auto=false;bg?.pause();off()
  }
  function later(ms,fn){
@@ -235,21 +232,17 @@ const shots=(()=>{
   clearTimeout(r.next)
   r.next=setTimeout(()=>{if(r===session&&r.gen===gen&&!suspended)fn()},Math.max(0,ms))
  }
- function fade(ms,fn,done){
-  const r=session,gen=r.gen,start=performance.now()
-  function step(now){
-   if(r!==session||r.gen!==gen||suspended)return
-   const t=bound((now-start)/ms,0,1)
-   lamp(fn(t),t===1)
-   if(t===1)done();else r.fade=requestAnimationFrame(step)
+ function envelope(rise,ms,lo,hi){
+  if(linked()&&fresh()&&!suspended&&hi>lo){
+   session.lamp=hi
+   bench.shotFade(rise,ms,lo,hi)
   }
-  step(start)
  }
  function done(){
   // Keep the last picture in frame until the director explicitly calls a cut.
-  auto=false;wind.stop();off();state('held')
+  auto=false;wind.stop();off(true);state('held')
  }
- const upGlow=()=>Math.round(curve(1)*options.glow/100)
+ const upGlow=()=>bound(Math.round(tune.ceiling*options.glow/100),1,tune.ceiling)
  const dimOnly=i=>i===10||i===9&&!options.fullSide
  function first(i){
   if(i<=4)return i<=2?1:2
@@ -262,17 +255,23 @@ const shots=(()=>{
   const r=session,i=r.i
   cancelJobs()
   r.at=performance.now();r.expired=false;r.trace=[];r.stream=-2000;r.lastTrace=0
-  r.hw=fresh()&&!bench.lampIssue();r.ticket=ticket;r.boot=snapshot?.boot
+  r.hw=false;r.ticket=ticket;r.boot=snapshot?.boot
   state('ready')
   r.mask.classList.toggle('dark',[1,14,15,16,18].includes(i))
   r.home=i===2&&!options.icon
   frame(first(i))
   if(i===2&&options.icon)iconPage()
   if(i===6)$('#ui .quote')?.replaceChildren()
+  // Drawing the first frame can outlast a WebView polling interval. Read
+  // the native queue once, still requiring a fresh sample on the same link.
+  if(watched&&!suspended&&!fresh())pollBoard(r.ticket)
+  if(session!==r||suspended)return
+  r.hw=r.ticket===ticket&&fresh()&&(r.boot==null||r.boot===snapshot.boot)&&!bench.lampIssue()
+  r.boot=snapshot?.boot
   if(i===17)signalPage()
-  if(i<=4)lamp(upGlow(),true)
-  else if(dimOnly(i))lamp(curve(1),true)
-  else if([7,8,9].includes(i))lamp(curve(0),true)
+  if(i<=4)lamp(upGlow())
+  else if(dimOnly(i))lamp(tune.ceiling)
+  else if([7,8,9].includes(i))lamp(tune.floor)
   else off()
  }
  function breathe(n,turn=false){
@@ -291,13 +290,20 @@ const shots=(()=>{
  }
  function roll(){
   const r=session,i=r.i
+  if(r.hw&&!fresh())pollBoard(r.ticket)
+  if(session!==r||suspended)return
   state('running')
   if(i===1){
-   fade(5700,t=>Math.min(curve(1),upGlow()*(1+.35*Math.sin(Math.PI*t)**2)),()=>later(2300,done))
+   const low=upGlow(),high=Math.min(tune.ceiling,Math.round(low*1.35))
+   envelope(true,2850,low,high)
+   later(2850,()=>{
+    envelope(false,2850,low,high)
+    later(2850,()=>{lamp(low);later(2300,done)})
+   })
   }else if(i===2||i===3||i===4){
    if(i===2)frame(2)
    voice(i===4?'shotThumbs':'hold',2)
-   if(i===4)fade(3600,t=>upGlow()*(.5+.5*Math.cos(t*Math.PI)),done)
+   if(i===4){envelope(false,3600,0,upGlow());later(3600,done)}
    else later(9000,done)
   }else if(i===5){
    frame(3);voice('shotAsk',3);later(3400,done)
@@ -323,11 +329,12 @@ const shots=(()=>{
   if(r.state==='running'||r.state==='delay')return
   if(r.state==='held')ready()
   if(r.i===2&&!r.home){
-   r.home=true;frame(1);r.at=performance.now();lamp(upGlow(),true);return
+   r.home=true;frame(1);r.at=performance.now();lamp(upGlow());return
   }
-  if(r.expired){
-   if(dimOnly(r.i))lamp(curve(1),true)
-   else if(r.i<=4)lamp(upGlow(),true)
+  if(r.expired||r.lamp&&performance.now()-r.at>11500){
+   if(dimOnly(r.i))lamp(tune.ceiling)
+   else if(r.i<=4)lamp(upGlow())
+   else if(full(r.i)&&r.i!==18)lamp(tune.floor)
    r.expired=false
   }
   const delay=r.i===2?0:options.wait
@@ -386,7 +393,7 @@ const shots=(()=>{
   dismiss(false);stop()
   const mask=document.createElement('div')
   mask.id='shotMask';mask.setAttribute('aria-hidden','true')
-  session={i,mask,gen:0,hw:false,lamp:0,tx:-1000,trace:[],lastPlot:0,
+  session={i,mask,gen:0,hw:false,lamp:0,trace:[],lastPlot:0,
    saved:{zh,manual,mirror,quiet,loopMode,monitor:tune.showMonitor,language:tune.languageCue,amb,label}}
   mask.dataset.shot=pad(i)
   manual=false;mirror=true;quiet=true;loopMode='flow';amb='none'

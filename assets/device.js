@@ -93,8 +93,8 @@ function setWave(value){
  if(!tools.open)syncDevice(id);refreshOptions();paintLink()
 }
 
-// The shader owns the timed animation. Native writes are serialized and paced
-// independently of microphone samples. Never synthesize an LED acknowledgment.
+// Presets only start on-board clocks. Only manual breath control may
+// translate a visual frame into an outbound brightness value.
 // 02.11. Only remap the exhale light, never the underlying cloth motion.
 function lampPower(out,p){
  if(!out||!snapshot?.liveLight)return p
@@ -109,13 +109,14 @@ function sendPhase(out,dt,span,power){
  const now=performance.now()
  if(sent&&now-sent<40)return
  sent=now;emitting=true
- if(!manual&&bench.clockMirror(out,dt,span,power))return
+ if(!manual||shots.active){bench.clockMirror(out,dt,span,power);return}
  if(fresh()&&stripColor.enabled())bench.mirrorRGB(out,curve(power))
  else if(!snapshot?.rgb&&fresh())window.Host.phase(ticket,out?2:1,curve(power))
 }
-function endMirror(){
+function endMirror(natural=false){
+ const autonomous=natural&&bench.ownTail()
  bench.resetClock()
- if(emitting&&watched)window.Host?.phase(ticket,0,0)
+ if(emitting&&watched&&!autonomous)window.Host?.phase(ticket,0,0)
  sent=0;emitting=false
 }
 function clearReading(keepSchedule=false){
@@ -140,7 +141,7 @@ function closeBoard(reason='idle'){
 }
 function syncDevice(n){
  if(auto&&!bench.take)stopTest()
- if(![9,10].includes(n))endMirror()
+ if(![9,10].includes(n))endMirror(n===11)
  if(waveform&&auto&&[9,10].includes(n)&&!$('#ui .signal')){
   $('#ui').insertAdjacentHTML('beforeend','<div class="signal idle">'+bars()+'</div>');updateMeter()
  }

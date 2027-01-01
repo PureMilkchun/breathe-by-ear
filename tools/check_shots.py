@@ -23,10 +23,13 @@ def run(browser,apk,w,h,theme,lang):
         p.mouse.down()
         p.wait_for_timeout(ms)
         p.mouse.up()
+    ev("localStorage.liveLamp='1'")  # previous version defaulted to streaming
+    p.reload()
+    assert ev("localStorage.liveLamp===undefined")
     ev(instrument)
     ev("""window.rgb=[];window.plans=[];
     Host.colors=(t,k,i,v,a,b)=>{rgb.push([k,v,a,b]);Host.instrument(t,k,i,v)};
-    Host.program=(...a)=>plans.push(a);Host.timed=()=>{};
+    window.timers=[]; Host.program=(...a)=>plans.push(a);Host.timed=(...a)=>timers.push(a);
     window.origMedia=HTMLMediaElement.prototype.play;
     window.voices=[];
     HTMLMediaElement.prototype.play=function(){voices.push(Object.keys(BEA_SOUNDS).find(k=>this.src.endsWith(BEA_SOUNDS[k])));return origMedia.call(this)};
@@ -66,21 +69,33 @@ def run(browser,apk,w,h,theme,lang):
     ev("""permitted=true;msg='online';f={boot:410,rgb:true,clock:true,extended:true,program:true,liveLight:true,left:[3,68],right:[1,0]};""")
     tap('#shotConnect')
     wait_for(p,"fresh()")
+    check("$('#shotLink').textContent.includes('陶埙计时')")
+    # The JS thread may be busy while the native BLE queue keeps receiving data.
+    # An explicit arm reads that queue before deciding whether to light the prop.
+    ev("timers.length=0;signalAt=performance.now()-680;shots.arm(3)")
+    check("shots.linked&&timers.length===1&&timers[0][8]===30")
+    ev("backPressed();timers.length=0;ageMs=700;signalAt=performance.now()-680;shots.arm(3)")
+    check("!shots.linked&&timers.length===0")
+    ev("ageMs=0")
+    wait_for(p,"fresh()")
+    check("!shots.linked&&timers.length===0")
+    ev("backPressed()")
     for i in [1,2,3,4,5,6,7,8,9,10,11,12,13,17,18]:
-        ev("voices.length=0;rgb.length=0")
+        ev("voices.length=0;rgb.length=0;timers.length=0;plans.length=0;calls.length=0")
         tap('[data-shot="%d"]'%i)
         wait_for(p,'shots.active',22000)
         p.wait_for_timeout(260)
         check("!tools.open&&!auto&&shots.linked&&!manual&&mirror&&zh===false&&$('#shotMask').dataset.state==='ready'")
         check("voices.length===0 && $('#watchBar').hidden")
         if i in (1,2,3,4):
-            check("rgb.some(c=>c[0]===5&&c[1]===300)")
+            check("timers.length===1 && timers[0][1]===1 && timers[0][3]===timers[0][4] && timers[0][8]===30")
         if i in (9,10):
-            check("id===10&&rgb.some(c=>c[0]===5&&c[1]===1000)")
+            check("id===10&&timers.length===1&&timers[0][8]===100")
         if i==13:
             p.wait_for_timeout(1600)
             check("id===15&&shots.shortReview")
             capture("13")
+        ev("window.cutCount=calls.length")
         if i==2:
             p.touchscreen.tap(w//2,round(h*.47))
             wait_for(p,"!$('#tapIcon')",1400)
@@ -101,9 +116,19 @@ def run(browser,apk,w,h,theme,lang):
             check("id===9&&auto")
             wait_for(p,"id===10&&auto")
             wait_for(p,"id===11&&!auto")
-            check("rgb.some(c=>c[0]===1&&c[1]>0)&&rgb.some(c=>c[0]===2&&c[1]>0)&&commands.at(-1)[1]===0")
+            check("plans.length===1&&plans[0][1]===43&&plans[0][7]===1&&timers.length===0&&calls.length===cutCount")
             if i!=18:check("voices.join(',')==='in2,out2'")
             else:check("voices.length===0")
+        if i in (9,10):
+            check("timers.length===2&&timers[1][1]===2&&timers[1][3]===2000&&timers[1][10]===1")
+            wait_for(p,"id===11&&!auto")
+            check("timers.length===2&&plans.length===0&&calls.length===cutCount")
+        if i==1:
+            wait_for(p,"$('#shotMask').dataset.state==='held'",11000)
+            check("timers.length===4&&timers[1][1]===1&&timers[2][1]===2&&timers[2][3]===2850&&timers[3][8]===30")
+        if i==4:
+            wait_for(p,"$('#shotMask').dataset.state==='held'")
+            check("timers.length===2&&timers[1][1]===2&&timers[1][3]===3600&&timers[1][10]===0")
         if i==11:
             wait_for(p,"id===12&&voices[0]==='shotEar'")
         if i==17:
@@ -114,12 +139,13 @@ def run(browser,apk,w,h,theme,lang):
             wait_for(p,"!$('#rateLeft').textContent.includes('68')")
             ev("ageMs=0")
             wait_for(p,"fresh()")
+        check("rgb.length===0 && calls.every(c=>c[1]===0) && commands.every(c=>c[1]===0||c[1]===33)")
         ev('backPressed()')
         check("tools.open&&currentTab===5&&!shots.active&&zh===savedLang&&manual&&!mirror&&tune.showMonitor&&id===1")
         assert not errors,errors
         print(theme,lang,i,"OK",flush=True)
     # Standalone program must contain just one round.
-    ev("bench.setLive(false);shots.set('audio',false);shots.set('fullSide',true);shots.set('english',false);shots.arm(9)")
+    ev("plans.length=0;shots.set('audio',false);shots.set('fullSide',true);shots.set('english',false);shots.arm(9)")
     wait_for(p,"shots.active")
     check("zh&&id===9&&!auto")
     trigger()

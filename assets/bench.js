@@ -69,7 +69,7 @@ const bench=(()=>{
    ${seg(btn('testLED','快速对灯','4 s test','quick()',true),btn('testTake','跟动画测一轮','One breath','one()'))}
    <div class="hwCard settingRows">
     ${flag(duo('练习时同步灯光','Mirror light'),'setMirror(this.checked)',mirror,'mirrorToggle')}
-    <div id="liveRow" hidden>${flag(duo('灯光实时跟随动画','Live sync'),'bench.setLive(this.checked)',livePref,'liveSwitch')}</div>
+    <div class="settingBtn" id="clockRow"><span>预制灯光</span><em id="clockOwner">陶埙计时 · Onboard</em></div>
     <button id="paceEdit" class="settingBtn" onclick="panel(3)"><span>吸气 ${durations[9]} 秒　吹气 ${durations[10]} 秒</span><em>调整 · Edit ›</em></button></div>
    <button id="syncColors" hidden onclick="bench.go('light')"></button>
    <button id="startFilm" class="film" onclick="bench.film()">开始同步练习 <small>Start guided breaths</small></button>
@@ -128,7 +128,7 @@ const bench=(()=>{
    ${note('当前固件仅支持低亮暖白，升级至 02.8 可自由调色。','Color requires firmware 02.8.')}</div>
    <div class="rgbSticky">${seg(btn('steady','亮 30 秒','Hold light','hold()',true),btn('offNow','全部熄灭','Lights off','cancel(true)'))}</div>
    ${stripColor.extra()}
-   <details class="moreInfo"><summary>跟随动画的亮度 · Light curve</summary>${boxOf(numeric('floor','最低亮度','Min light','%'),numeric('ceiling','最高亮度','Max light','%'),numeric('gamma','曲线指数','Gamma'))}</details>`
+   <details class="moreInfo"><summary>呼吸灯亮度 · Light curve</summary>${boxOf(numeric('floor','最低亮度','Min light','%'),numeric('ceiling','最高亮度','Max light','%'),numeric('gamma','曲线指数','Gamma'))}</details>`
  }
 
  function action(op,id,value=0){
@@ -146,12 +146,9 @@ const bench=(()=>{
  }
  // One clock per stage. Renew the same token, never stream brightness.
  const clockReady=()=>fresh()&&snapshot.clock&&stripColor.enabled()&&typeof window.Host?.timed==='function'
- let mirrorPhase={},soloUntil=0,livePref=localStorage.liveLamp!=='0'
- const live=()=>!!snapshot?.liveLight&&livePref&&!((holdTake?command:mirrorPhase)?.plan)
- function setLive(on){
-  if(command||ending)return
-  livePref=!!on;localStorage.liveLamp=on?'1':'0';syncResult=null;paint()
- }
+ let mirrorPhase={},soloUntil=0
+ // Older installations kept a global streaming preference. No preset reads it.
+ try{localStorage.removeItem('liveLamp')}catch{}
  const canRun=()=>clockReady()&&snapshot.program&&typeof window.Host?.program==='function'
  function schedule(r,kind,op,offset,count){
   const t=time(),id=serial(),up=kind===44?2000:Math.round(durations[9]*1000),down=kind===44?2000:Math.round(durations[10]*1000)
@@ -161,10 +158,17 @@ const bench=(()=>{
  }
  // The initial lead is shared by both clocks. Normal phase changes send nothing.
  function prepareRun(n,elapsed){
-  if((shots.active&&!shots.linked)||!canRun()||live()||manual||loopMode==='single'||(!holdTake&&!mirror))return 0
+  if((shots.active&&!shots.linked)||!clockReady()||manual||(!holdTake&&!mirror))return 0
   const r=holdTake?command:mirrorPhase
   if(!r||r.plan)return 0
-  const lead=n===9&&elapsed===0?500:0
+  // Starting a full program clears the strip first on 02.11. A pre-lit
+  // close-up instead enters FALL in-place with the board's phase clock.
+  if(!canRun()||loopMode==='single'||shots.active&&(n===10||tune.floor>0)){
+   timed(r,n===9?1:2,durations[n],elapsed,1,null)
+   if(!holdTake)emitting=true
+   return 0
+  }
+  const lead=!shots.active&&n===9&&elapsed===0?500:0
   schedule(r,43,n===9?1:2,Math.round(elapsed*1000)-lead,holdTake||shots.active?1:tune.rounds-round+1)
   if(!holdTake)emitting=true
   return lead
@@ -189,39 +193,48 @@ const bench=(()=>{
   paintLink()
  }
 
+ // A segment has a fixed envelope. Android handles the identical watchdog
+ // token. Animation frames never act as brightness samples in a timed run.
+ function segment(op,id,ms,offset,lo,hi,gamma,profile){
+  if(!clockReady()||hi<=lo)return
+  window.Host.timed(ticket,op,id,ms,offset,stripColor.pack(0),stripColor.pack(1),lo,hi,gamma,profile)
+ }
  function timed(r,op,seconds,dt,profile,value){
-  const t=time(),ms=Math.round(seconds*1000),offset=bound(Math.round(dt*1000),0,ms)
+  const ms=Math.round(seconds*1000)
   const stamp=[ticket,snapshot.boot,op,ms,profile].join('/')
-  let p=r.clock
-  if(!p||p.stamp!==stamp||offset+40<p.offset){
-   p=r.clock={stamp,id:serial(),at:-1000,offset}
-   if(r.tx)r.tx.set(p.id,{t,op,local:true,confirmed:false})
-  }
-  r.power=value;r.mode=op;r.peak=Math.max(r.peak||0,value)
-  if(t-p.at<240)return
-  p.at=t;p.offset=offset
-  window.Host.timed(ticket,op,p.id,ms,offset,stripColor.pack(0),stripColor.pack(1),
-    tune.floor,tune.ceiling,Math.round(20*tune.gamma),profile)
+  r.mode=op
+  if(value!==null){r.power=value;r.peak=Math.max(r.peak||0,value)}
+  if(r.clock?.stamp===stamp)return
+  const id=serial()
+  r.clock={stamp,id,op,end:time()+ms-dt*1000}
+  if(r.tx)r.tx.set(id,{t:time(),op,local:true,confirmed:false})
+  segment(op,id,ms,bound(Math.round(dt*1000),0,ms),tune.floor,tune.ceiling,Math.round(20*tune.gamma),profile)
  }
  function clockMirror(out,dt,span,power){
-  if(!clockReady()||live())return false
-  if(canRun()&&loopMode!=='single'){
-   if(!mirrorPhase.plan)schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),shots.active?1:tune.rounds-round+1)
-   return true
+  if(mirrorPhase.plan||!clockReady())return
+  if(canRun()&&loopMode!=='single'&&!mirrorPhase.clock&&!(shots.active&&out)){
+   schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),shots.active?1:tune.rounds-round+1)
+   return
   }
-  timed(mirrorPhase,out?2:1,span,dt,1,curve(power));return true
+  timed(mirrorPhase,out?2:1,span,dt,1,curve(power))
+ }
+ // Automatic completion must not cut the board's final few frames. An
+ // explicit cut, a paused preview or an early finish always sends STOP.
+ function ownTail(){
+  const p=mirrorPhase.plan,c=mirrorPhase.clock
+  if(p)return time()+20>=p.origin+(p.up+p.down)*p.count
+  return !!c&&c.op===2&&tune.floor===0&&time()+20>=c.end
  }
  function resetClock(){mirrorPhase={}}
  function quickStep(ms){
   const op=ms<2000?1:2,v=curve(.5-.5*Math.cos(Math.PI*ms/2000))
   if(command.plan){command.mode=op;command.power=v;command.peak=Math.max(command.peak,v);return}
-  if(clockReady()&&!live())timed(command,op,2,ms/1000-(op-1)*2,0,v)
-  else emit(op,v)
+  if(clockReady())timed(command,op,2,ms/1000-(op-1)*2,0,v)
  }
  function emit(op,value){
   const r=command,now=time()
   if(!r||!ready()||suspended)return
-  if(r.mode===op&&now-r.txAt<(live()&&op<=2?40:70))return
+  if(r.mode===op&&now-r.txAt<70)return
   r.txAt=now;r.power=value;r.mode=op;r.peak=Math.max(r.peak,value)
   if(r.ext){
    const token=serial()
@@ -232,8 +245,8 @@ const bench=(()=>{
  }
  function quick(){
   if(command){cancel(true);return}
-  if(!measure('quick'))return
-  if(canRun()&&!live()){schedule(command,44,1,-500,1);command.begin=command.plan.origin}
+  if(!clockReady()||!measure('quick'))return
+  if(canRun()){schedule(command,44,1,-500,1);command.begin=command.plan.origin}
   quickStep(0);paint()
  }
  function changed(){
@@ -256,11 +269,10 @@ const bench=(()=>{
  function drive(out,value,dt,span){
   if(!holdTake||!command||preparing)return
   if(command.plan){command.power=value;command.mode=out?2:1;command.peak=Math.max(command.peak,value);return}
-  if(clockReady()&&!live())timed(command,out?2:1,span,dt,1,value)
-  else emit(out?2:1,value)
+  if(clockReady())timed(command,out?2:1,span,dt,1,value)
  }
  function one(){
-  if(!measure('take'))return
+  if(!clockReady()||!measure('take'))return
   holdTake={mark:holdMark,id,auto,quiet,round,completed,finishSoon,loopMode,manual,sceneOffset,stageStart,stageLength}
   tools.hidden=true;$('#screen').inert=true
   document.body.insertAdjacentHTML('beforeend',`<div id="syncTake"><div><b id="takePhase">准备动画</b><span id="takeValues">等待第一帧 · Preparing</span></div><button onclick="bench.endTake(false)">停止 <small>Stop</small></button></div>`)
@@ -281,6 +293,12 @@ const bench=(()=>{
   if(!r)return
   testing=0;command=null
   if(!watched)return
+  if(finished&&r.plan){
+   // The program sends its own final OFF with the original plan token.
+   ending={...r,token:r.plan.id,deadline:time()+1200}
+   if(hasDetails()&&report.token===r.plan.id&&!report.mode&&!report.mask&&!report.value)result(true)
+   return
+  }
   const token=serial()
   if(r.ext)action(0,token)
   else window.Host?.phase(ticket,0,0)
@@ -339,7 +357,7 @@ const bench=(()=>{
   pulseRows=[];traceAt=0;action(32,probe.id);paint()
  }
  function film(){
-  if(!ready()||lampIssue()||command||ending)return
+  if(!clockReady()||lampIssue()||command||ending)return
   cancel(false);source(false);setMirror(true);chosenRound=1;startAt(9,'flow',0)
  }
  function resetMeter(){
@@ -538,21 +556,20 @@ const bench=(()=>{
   textAt('#soloNote',offline?'已请求断开。请看实物，约 '+Math.ceil((soloUntil-time())/1000)+' 秒后可重连。':tooLong?'单板测试限一轮 60 秒以内，请先缩短时长。':'自动断开，半秒后吸 '+durations[9]+' 秒、吹 '+durations[10]+' 秒。期间手机无法停灯，结束后重连。')
   disabled('soloTest',!ok||!!r||issue||tooLong)
   textAt('#checkName',offline?'单板测试 · Offline':r?.kind==='solo'?'等待单板确认…':label)
-  textAt('#txLabel',done?.good?'手机峰值 · App':'手机发出 · App');textAt('#rxLabel',done?.good?'回传峰值 · Xun':'陶埙回传 · Xun')
+  textAt('#txLabel',done?.good?'动画峰值 · App':'动画进度 · App');textAt('#rxLabel',done?.good?'回传峰值 · Xun':'陶埙回传 · Xun')
   textAt('#appPower',pct(a));textAt('#boardPower',pct(b))
   $('#sendGlow').style.setProperty('--lit',done?0:(a||0)/1000)
   $('#recvGlow').style.setProperty('--lit',done?0:(b||0)/1000)
   const ms=r?r.tts.at(-1):done?done.ms:null
-  $('#liveRow').hidden=!snapshot?.liveLight
-  $('#liveSwitch').checked=livePref
-  disabled('liveSwitch',!!r)
-  textAt('#checkReturn',live()?'实时跟随 · 指令往返':canRun()?(r||done?'启动至首帧 · 含 0.5 秒准备':'整段计时 · Local'):clockReady()?'板端计时 · Local':done?.good?'已停灯 · 往返中位数':'指令往返 · Round trip')
+  const supported=clockReady()
+  textAt('#clockOwner',!ok?'陶埙计时 · Onboard':supported?'陶埙计时 · Onboard':'需 02.9+ · Update')
+  textAt('#checkReturn',canRun()?(r||done?'启动至首帧 · 含 0.5 秒准备':'整组计时 · Onboard'):supported?'分段计时 · Onboard':'启动回传 · Response')
   textAt('#roundTrip',Number.isFinite(ms)?ms+' ms':'— ms')
-  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，先看手机和实物能否一起亮暗。':r?ext?'右侧来自灯带驱动，实际亮度请看陶埙。':'看左侧和实物是否同步。02.6 无亮度回传。':done?done.msg:live()?'跟随手机动画实时调光。关闭实时跟随可对比整段计时。':!ext?'02.6 只能目视对灯。升级 02.7 可看右侧回传。':canRun()?'整段只在开始时对时，途中由陶埙自行调光。':clockReady()?'陶埙本地调光 · Board clock。先用 4 秒对灯，再按当前节奏试一轮。':'先用 4 秒对灯，再按当前节奏试一轮。'))
+  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，可用「跟动画测一轮」试拍。':!supported?'定时灯光需 02.9 以上。仍可手动调光。':r?'左侧显示动画进度，右侧显示灯带驱动回传。':done?done.msg:'拍摄和定时练习由陶埙自行调光。手动调色、按住吹气仍实时控制。'))
   set('testLED',command?'停止测试':'快速对灯',command?'Stop':'4 s test')
-  disabled('testLED',!ok||ending||!!issue&&!command)
-  disabled('testTake',!ok||!!r||issue)
-  disabled('startFilm',!ok||!!r||issue)
+  disabled('testLED',!command&&(!supported||ending||!!issue))
+  disabled('testTake',!supported||!!r||issue)
+  disabled('startFilm',!supported||!!r||issue)
   disabled('paceEdit',!!r)
   $('#mirrorToggle').checked=mirror
   textAt('#hwStats',receivedFrames+' · 缺 '+droppedFrames)
@@ -583,13 +600,15 @@ const bench=(()=>{
   if(page==='mic')paintMic(redraw)
   if(page==='audio')paintSound()
  }
- function shotLamp(v){
-  if(!ready())return
-  const id=serial()
-  if(enhanced())action(v>0?5:0,id,v)
-  else window.Host.phase(ticket,v>0?1:0,v)
+ function shotHold(level){
+  if(!level){if(watched)window.Host?.phase(ticket,0,0);return}
+  // A completed rise holds the same high endpoint as the following fall.
+  segment(1,serial(),1000,1000,0,level,20,0)
+ }
+ function shotFade(rise,ms,lo,hi){
+  segment(rise?1:2,serial(),ms,0,lo,hi,20,0)
  }
  function shotWave(){if(enhanced())action(33,serial())}
- return {shotLamp,shotWave,figure,lampIssue,fwText,setLive,live,prepareRun,atPhase,solo,clockMirror,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
+ return {shotHold,shotFade,shotWave,figure,lampIssue,fwText,clockReady,canRun,prepareRun,atPhase,solo,clockMirror,ownTail,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
   changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

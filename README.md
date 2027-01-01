@@ -8,7 +8,16 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 在 Android 11 或更新版本上打开安装包。首次打开默认英文和松石。首页右上角可切换中文。把手机放在面前，选好环境声，点「先聊一会儿」或「直接呼吸」。捧起陶埙后无需点按。演示时屏幕保持常亮。按系统返回键可回到首页。
 
-## 1.11.0 · 现场拍摄
+## 1.12.0 · 预制灯光由陶埙计时
+
+原板已有 02.11，更新 App 即可。长按顶部中央约 1.2 秒，连接后看「同步 → 预制灯光」或「拍摄」页顶部的「陶埙计时」。升级会清除旧版实时跟随偏好。原来的节奏、轮数、颜色、亮度上限和曲线指数保留。
+
+- 定时练习、快速对灯、跟动画测一轮、拍摄台都由固件计算明暗。普通整组呼吸只发一次起始计划。动画、语音与灯光按共同的时长各自推进。暂停、跳段、重新就位或切到后台仍可停灯。
+- 01–04 的待机与微光、09 和 10 的高亮起吹改用板端分段计时。手机在同一段内重复相同的连接保活包，固件沿用当前计时。镜头中不会逐帧传亮度。
+- 「灯带」手调亮度、调色及「流程 → 按住画面模拟吹气」仍由手机实时控制。拍摄台始终使用预制计时，退出后恢复之前的操作方式。麦克风和心率不改变练习节奏。
+- 02.9 支持分段计时，02.10 和 02.11 支持整组计时。没有板端时钟的旧固件仍可手动试灯，预制镜头只预演手机。
+
+## 现场拍摄
 
 长按顶部中央约 1.2 秒，在硬件页点「拍摄」。需要灯光时先连接陶埙，确认显示已连接。可以断开设备只预演手机。选镜不需要从首页走完全程。
 
@@ -21,28 +30,18 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 | --- | --- |
 | 01–04 | 发现微光、点开、捧起提示、拇指轻触。02 的图标页是 App 内布景，不会退出应用。 |
 | 05–06 | 手机只问第一句，06 单独收回答。英文短句剪自本地录音。 |
-| 07–10 | 07、08 各走一整轮，08 包括 10 的收尾。09、10 默认从亮处吹气。灯光保留实时跟随和独立计时两种模式。 |
+| 07–10 | 07、08 各走一整轮，08 包括 10 的收尾。09、10 默认从亮处吹气。亮度变化由陶埙计时。 |
 | 11–13 | 换手、贴耳、回顾。埙声由手机播放。回顾默认显示 3 次、1 分钟的示例数据。 |
 | 14–16 | 手机黑屏，停止灯光。15 和 16 拆装要先手动断电，黑屏与熄灯不会切断电源。 |
 | 17–18 | 17 只画设备回传的左右信号。18 手机保持黑屏，陶埙完整亮暗一次。 |
 
 镜头中没有调试浮层，普通点按跳过、按住模拟吹气、环境声暂停。连接中断后不会自动重发当前镜头，请返回列表检查连接再重拍。拍摄台只控制演示和灯光，外部相机独立录制。
 
-## 1.10.0 · 灯光实时跟随动画
+## 计时与单板测试
 
-连接 02.11 后，长按屏幕顶部中央 1.2 秒，进入硬件测试的「同步」页。「灯光实时跟随动画」默认开启，点「跟动画测一轮」可观察吸气转吹气的变化。吹气前段调暗得更快，保留吸气和低亮尾段。手机动画本身保持原样。快速对灯仍使用 4 秒余弦测试。
-
-关掉开关可让板子独立计算整段亮度，再测同一轮对比。开关状态保存在本机。蓝牙传输和灯带刷新都有延迟，面板的指令往返时间包含回传，实际同步效果请看实物。麦克风和心率不控制演示节奏。
-
-## 1.9.0 · 整段只对一次时间
-
-与 02.10 连接，在「同步」点「跟动画测一轮」或「开始同步练习」。两端共用提前约半秒的起点。手机发送一次时长、轮数、灯色和曲线，陶埙随后独立运行，直到这一组结束。连着蓝牙时仍有状态回传。手动暂停、跳过、重新开始或重连会停止或重新安排灯光。正常拍摄中断开连接会停灯。
+正常定时练习预留约半秒共同准备。拍摄台按镜头的撤手时间起拍。蓝牙传输和灯带刷新会有延迟，面板时间包含固件回报所需的时间。保留 02.11 加快的吹气前段和低亮尾段。4 秒快速对灯采用余弦曲线。
 
 要单独排查灯光，选择「断蓝牙测一轮」。收到陶埙确认后手机会断开。陶埙等待半秒，再独立亮暗一次，结束后可重新连接。请先将吸吹总时长设在 60 秒以内。测试期间手机无法遥控停灯。
-
-## 1.8.0 · 板端计时
-
-连接 02.9 后，「同步」页显示「板端计时 · Local」。快速对灯、跟动画测一轮和正式定时练习都由手机决定阶段与时长，陶埙本地计算每一步亮度。两侧继续分别显示手机目标和板端驱动回报。实际灯光请看实物。旧固件及临时手动模拟仍走逐次亮度指令。
 
 ## 现场用手机测硬件 · Hardware
 
@@ -60,7 +59,7 @@ A bilingual Android demonstration for a hand-held ceramic xun. Choose a conversa
 
 02.7 及以上返回灯带驱动执行状态。测试页只匹配当轮命令序号、模式及亮度，显示收到的驱动反馈及通信往返时间。实际发光和出声要看、听实物。电脑端占用灯光时，在整机测试台点「交还手机」。蓝牙只在用户主动连接后于前台使用。离开测试页停止手动试灯、试音，转到后台关闭链路。重新连接不会补播。
 
-**兼容 02.6**。旧版可以跟随手机做双灯同步，提供两侧状态、稳定时的估计值以及收音强弱。无法提供灯光回报、扬声器遥控、单条灯带或原始光学读数。App 会按固件能力开放功能。手机的更新只安装 APK，板端由本机独立更新。
+**兼容 02.6**。旧版可以手动控制双灯，提供两侧状态、稳定时的估计值以及收音强弱。无法提供灯光回报、扬声器遥控、单条灯带或原始光学读数。App 会按固件能力开放功能。手机的更新只安装 APK，板端由本机独立更新。
 
 ## App 拍摄设置 · Rehearsal
 
@@ -86,7 +85,7 @@ Legacy light writes contain four bytes, version 1, mode (0 stop, 1 inhale, 2 blo
 
 ### Firmware 02.11
 
-A 20-byte 0x2E notification advertises live support for the current boot. Animated rise and fall use 0x2F with the 0x29 color payload. The phone coalesces samples at a minimum 40 ms interval. The board interpolates each target over 40 ms, stops on disconnect or after 800 ms without updates, and honors manual USB control. The local sequence and standalone test remain available. Older firmware retains its previous protocol.
+A 20-byte 0x2E notification advertises live support for the current boot. Only explicit manual breath control uses 0x2F with the 0x29 color payload. Preset scenes use the firmware clock even on devices advertising live control. The phone coalesces samples at a minimum 40 ms interval. The board interpolates each target over 40 ms, stops on disconnect or after 800 ms without updates, and honors manual USB control. The local sequence and standalone test remain available. Older firmware retains its previous protocol.
 
 ### Firmware 02.10
 
@@ -103,7 +102,7 @@ On extended RGB boards, flags masked with 0xA8 equal 0xA8 for a local phase cloc
 | 8–13 | Three ordered peak channel bytes per strip, A then B |
 | 14–17 | Minimum and maximum percent, gamma multiplied by 20, curve (0 quick or 1 breathing) |
 
-The first packet starts a local timer from the given offset. Repeating the same phase ID renews the 800 ms watchdog without moving the clock. The phone aims for a 240 ms renewal interval. The peripheral can join mid-phase using the offset after reconnect. It reports its own target level and phase ID via 0x27. Explicit off, disconnect and USB override take precedence. Use the existing 0x29 path for manual color testing.
+The first packet starts a local timer from the given offset. Repeating the same phase ID renews the 800 ms watchdog without moving the clock. Android renews the identical packet roughly every 230 ms on its BLE thread, independently of WebView rendering. A completed rise is a stationary pose with a 30 s limit. A lost filming connection requires re-arming the shot. It reports its own target level and phase ID via 0x27. Explicit off, disconnect and USB override take precedence. Use the existing 0x29 path for manual color testing.
 
 ### Firmware 02.8
 

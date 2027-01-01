@@ -61,6 +61,7 @@
 #tools .hwCard .miniNote{margin:1px 0}
 #tools .hwCard.settingRows{padding:1px 14px}
 #tools .hwCard.settingRows .split{min-height:50px}
+#tools .hwCard #clockRow{display:flex;align-items:center}
 #tools .hwCard .settingBtn{padding:7px 0;flex-direction:row;min-height:52px;gap:5px;justify-content:space-between;border-top:1px solid var(--line);background:none;box-shadow:none;border-radius:0;width:100%;font-size:14px}
 #tools .hwCard .settingBtn em{font-size:12px;font-weight:610;color:var(--action)}
 #tools.hardware #hwPage .choices{margin:0;gap:9px}

@@ -219,8 +219,10 @@ final class BleLink {
       if(x!=null)enqueue(x);
       return;
      }
+     long previousBoot=decoder.boot();
      Xun.Frame frame=decoder.next(copy,arrival);
      if(frame==null)return;
+     if(hasData&&frame.boot!=previousBoot)lights.forgetClock();
      if(!hasData){cancelTimeout();hasData=true;}
      lastData=arrival;attempts=0;
      enqueue(frame);state="online";

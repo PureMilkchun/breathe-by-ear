@@ -173,7 +173,7 @@ function finishBreath(){
 }
 function advance(n){
  if(!auto||n!==id||tools.open)return
- if(loopMode==='single'&&totalTime(n)&&(!manual||!isTraining(n))){show(n,true);return}
+ if(loopMode==='single'&&totalTime(n)&&(!manual||!isTraining(n))){if(isTraining(n))bench.resetClock();show(n,true);return}
  if(n===10){finishBreath();return}
  const next={2:quiet?8:3,3:4,4:5,5:6,6:7,7:8,8:9,9:10,11:12,12:13,13:14,14:15,19:8,20:5,21:9,22:9,23:completed?11:24,24:1}
  if(next[n]){

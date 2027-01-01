@@ -114,6 +114,7 @@ final class Xun {
   return new Extra(true,word(b,2)+","+flags+","+lr+","+li+","+b.getShort(10)+","+rr+","+ri+","+b.getShort(18),now);
  }
  private Frame last;
+ long boot(){return last==null?-1:last.boot;}
  void clear(){last=null;liveBoot=-1;}
  Frame next(byte[] bytes,long now){
   if(bytes==null||bytes.length!=20||bytes[0]!=1)return null;

@@ -120,6 +120,8 @@ def screen(p, errors, width):
     e("feedback[0]=4;pollBoard(ticket)")
     assert e("$('#testLED').disabled&&$('#startFilm').disabled")
     e("feedback[0]=3;pollBoard(ticket);ack=false;bench.quick()")
+    assert e("!testing&&$('#testLED').disabled")
+    e("Host.colors=()=>{};Host.timed=()=>{};feed({extended:true,rgb:true,clock:true});bench.quick()")
     p.wait_for_timeout(250)
     assert e("testing&&$('#appPower').innerText!=='—'&&$('#boardPower').innerText==='—'")
     e("bench.cancel(true);ack=true;pollBoard(ticket);bench.go('audio');bench.play(16);pollBoard(ticket)")
