@@ -261,7 +261,9 @@ def device(browser, apk):
        feed(supported);bench.quick()""")
     wait_for(p,"plans.length===1&&!testing",timeout=6900)
     assert ev("plans[0][1]===44&&plans[0][4]===2000&&plans[0][5]===2000&&plans[0][10]===13&&plans[0][11]===66&&plans[0][12]===32&&!streams.length")
-    ev("panel(2);setTheme('E');language(true);panel(1)")
+    # No board reports in this fixture. Only a timed rise may be retried.
+    assert ev("segments.length===1&&segments[0][1]===1&&segments[0][3]===2000&&segments[0][4]>=420&&!testing")
+    ev("segments.length=0;panel(2);setTheme('E');language(true);panel(1)")
     assert ev("watched&&watches.length===1&&fresh()")
     ev("alter('t9',2);alter('t10',2);alter('rounds',3);setWave(true);bench.film()")
     wait_for(p, "id===9&&auto&&wind.prepared()&&emitting",timeout=26000)

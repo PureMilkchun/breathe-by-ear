@@ -363,7 +363,11 @@ final class BleLink {
    try{
     boolean ok;
     writeAt=t;
-    int type=frame.length==20||frame[0]==0x2a||frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33)?stopType:writeType;
+    // Quick light uses the same write path as manual lamp tests. Its
+    // confirmation comes from the driver's token, not from a GATT response.
+    boolean barrier=(frame.length==20&&frame[0]!=0x2c)||frame[0]==0x2a||
+       frame[1]==0||(frame[1]>=16&&frame[1]!=18&&frame[1]!=33);
+    int type=barrier?stopType:writeType;
     if(Build.VERSION.SDK_INT>=33)ok=gatt.writeCharacteristic(lamp,frame,type)==BluetoothStatusCodes.SUCCESS;
     else{lamp.setWriteType(type);lamp.setValue(frame);ok=gatt.writeCharacteristic(lamp);}
     if(!ok){lights.complete(false);lost();return;}

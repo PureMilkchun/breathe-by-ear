@@ -226,10 +226,25 @@ const bench=(()=>{
   return !!c&&c.op===2&&tune.floor===0&&time()+20>=c.end
  }
  function resetClock(){mirrorPhase={}}
+ // A successful Bluetooth write does not mean the strip driver accepted it.
+ // The board still calculates every brightness, including during recovery.
  function quickStep(ms){
+  const r=command
+  if(!r.anyLit&&ms>=1450){
+   // Do not send a bright FALL to a board that never confirmed its rise.
+   finishTest(false)
+   syncResult={kind:'quick',title:r.seen?'灯带未报亮 · No output':'未收到启动回报 · No start',
+    msg:r.seen?'陶埙已接收，灯带未报亮。请检查两路灯色和亮度上限。':'没有收到启动回报。请重连，或在「灯带」点「亮 30 秒」。'}
+   return
+  }
+  if(r.plan&&!r.anyLit&&ms>=(r.seen?780:420)&&clockReady()){
+   // A missing 20-byte start gets one shorter, on-board phase command.
+   // Carry the elapsed position, never jump back to the start or stream RGB.
+   r.tx.delete(r.plan.id);r.plan=null;r.recovered=true
+  }
   const op=ms<2000?1:2,v=curve(.5-.5*Math.cos(Math.PI*ms/2000))
-  if(command.plan){command.mode=op;command.power=v;command.peak=Math.max(command.peak,v);return}
-  if(clockReady())timed(command,op,2,ms/1000-(op-1)*2,0,v)
+  if(r.plan){r.mode=op;r.power=v;r.peak=Math.max(r.peak,v);return}
+  if(clockReady())timed(r,op,2,ms/1000-(op-1)*2,0,v)
  }
  function emit(op,value){
   const r=command,now=time()
@@ -245,8 +260,9 @@ const bench=(()=>{
  }
  function quick(){
   if(command){cancel(true);return}
-  if(!clockReady()||!measure('quick'))return
-  if(canRun()){schedule(command,44,1,-500,1);command.begin=command.plan.origin}
+  if(watched&&!fresh())pollBoard(ticket)
+  if(!clockReady()||lampIssue()||darkPair()||!measure('quick'))return
+  if(canRun()){schedule(command,44,1,0,1);command.begin=command.plan.origin}
   quickStep(0);paint()
  }
  function changed(){
@@ -306,7 +322,7 @@ const bench=(()=>{
    lightAction=finished?'30 秒已到，已发熄灯指令':'已发熄灯指令'
    return
   }
-  if(!finished){syncResult={msg:'已停止测试',title:'已停止 · Stopped'};return}
+  if(!finished){syncResult={kind:r.kind,msg:'已停止测试',title:'已停止 · Stopped'};return}
   if(!r.ext){syncResult={msg:'02.6 没有灯光回传，请以实物亮暗为准。',title:'指令已发出 · Sent'};return}
   ending={...r,token,deadline:time()+820}
  }
@@ -314,10 +330,17 @@ const bench=(()=>{
   if(!ending)return
   const r=ending;ending=null
   const good=ok&&r.up&&r.down&&r.peak>0&&r.returned>=r.peak*.70
-  const title=good?'亮、暗、停均有回传':'回传不完整 · Incomplete'
-  const msg=good?'已收到灯带驱动回报。请看实物是否同亮同暗。':!ok?'没有收到熄灯回报，请检查连接和实物。':'没有收到完整的两段亮度变化，请重测。'
+  const title=good?'亮、暗、停均有回传':r.kind!=='quick'?'回传不完整 · Incomplete':
+   !ok?'未收到熄灯回报 · Stop':!r.up?'亮灯回报不足 · Rise':!r.down?'缺少渐暗回报 · Fade':'亮度回报偏低 · Peak'
+  const msg=good?'已收到灯带驱动回报。请看实物是否同亮同暗。':!ok?'没有收到熄灯回报，请检查连接和实物。':
+   r.kind!=='quick'?'没有收到完整的两段亮度变化，请重测。':
+   !r.up?'亮起时的回报与灯带设置不符。请到「灯带」单独测试 A、B。':
+   !r.down?'有亮灯和熄灯回报，但未读到中间的渐暗过程。':'最高回报偏低，请重测并观察实际亮度。'
+  if(!ok&&r.kind==='quick'&&watched)window.Host?.phase(ticket,0,0)
   const times=r.tts.slice().sort((a,b)=>a-b)
-  syncResult={good,msg,title,ms:times[Math.floor(times.length/2)],power:r.peak,back:r.returned}
+  const recovered=r.kind==='quick'&&r.recovered
+  syncResult={good,title,kind:r.kind,recovered,ms:times[Math.floor(times.length/2)],power:r.peak,back:r.seen?r.returned:null,
+   msg:good&&recovered?'已切换为分段计时，陶埙已回报亮、暗、停。':msg}
  }
  function cancel(force=false){
   if(holdTake){endTake(false);return}
@@ -430,6 +453,7 @@ const bench=(()=>{
   if(!tx.local)r.tx.delete(token)
   if(!tx.confirmed){r.tts.push(Math.round(at-tx.t));tx.confirmed=true}
   r.rxAt=at;r.back=value;r.lit=mask;r.seen++
+  if(mask&&value>0)r.anyLit=true
   r.returned=Math.max(r.returned,value)
   if(mode===1&&mask===(stripColor.enabled()?((stripColor.lit(3)?1:0)|(stripColor.lit(4)?2:0)):3)&&mask&&value>0)r.up=true
   if(mode===2&&r.up&&value+Math.min(80,(tune.ceiling-tune.floor)*4)<r.returned)r.down=true
@@ -525,8 +549,11 @@ const bench=(()=>{
   disabled('stopXun',!enhanced()||!(voice||report?.sound))
  }
  function lampIssue(){
-  return hasDetails()&&(report.flags&16?'灯带写入异常，请检查主板。':report.flags&4?'电脑占用灯光，请在整机台点「交还手机」。':'')
+  if(hasDetails()&&report.flags&16)return '灯带写入异常，请检查主板。'
+  if(hasDetails()&&report.flags&4)return '电脑占用灯光，请在整机台点「交还手机」。'
+  return ''
  }
+ function darkPair(){return ready()&&stripColor.enabled()&&!stripColor.lit(5)?'两路灯色或亮度为零。请到「灯带」选颜色并调亮。':''}
  function paintLights(){
   const ext=enhanced(),hw=hasDetails(),active=command?.kind==='lamp',issue=lampIssue()
   if(ready()&&!ext)strip=5
@@ -546,10 +573,11 @@ const bench=(()=>{
  }
  function paintSync(){
   stripColor.sync()
-  const r=command||ending,ok=ready(),ext=enhanced(),issue=lampIssue(),done=!r&&syncResult
+  const r=command||ending,ok=ready(),ext=enhanced(),issue=lampIssue()||darkPair(),done=!r&&syncResult
   const showBack=ext&&r&&time()-r.rxAt<430
-  const a=r?r.power:done?done.power:null,b=showBack?r.back:done?done.back:null
-  const label=issue?'请检查灯带':!ok?'等待连接 · Connect':ending?'等待停灯回报…':r?(r.mode===2?'渐暗 · Fading':'渐亮 · Rising'):done?done.title:'准备对灯 · Ready'
+  const waiting=command?.kind==='quick'&&!command.anyLit
+  const a=waiting?null:r?r.power:done?done.power:null,b=showBack?r.back:done?done.back:null
+  const label=issue?'请检查灯带':!ok?'等待连接 · Connect':ending?'等待停灯回报…':waiting?(r.recovered?'切换分段计时…':'等待陶埙启动…'):r?(r.mode===2?'渐暗 · Fading':'渐亮 · Rising'):done?done.title:'准备对灯 · Ready'
   const offline=soloUntil>time()&&!watched
   const tooLong=durations[9]+durations[10]>60
   $('#soloBox').hidden=!canRun()&&!offline
@@ -563,9 +591,10 @@ const bench=(()=>{
   const ms=r?r.tts.at(-1):done?done.ms:null
   const supported=clockReady()
   textAt('#clockOwner',!ok?'陶埙计时 · Onboard':supported?'陶埙计时 · Onboard':'需 02.9+ · Update')
-  textAt('#checkReturn',canRun()?(r||done?'启动至首帧 · 含 0.5 秒准备':'整组计时 · Onboard'):supported?'分段计时 · Onboard':'启动回传 · Response')
+  const trial=r||done
+  textAt('#checkReturn',trial?.kind==='quick'?(trial.recovered?'分段启动回传 · Phase':'启动回传 · Response'):canRun()?(trial?.kind==='take'?'启动至首帧 · 含 0.5 秒准备':'整组计时 · Onboard'):supported?'分段计时 · Onboard':'启动回传 · Response')
   textAt('#roundTrip',Number.isFinite(ms)?ms+' ms':'— ms')
-  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，可用「跟动画测一轮」试拍。':!supported?'定时灯光需 02.9 以上。仍可手动调光。':r?'左侧显示动画进度，右侧显示灯带驱动回传。':done?done.msg:'拍摄和定时练习由陶埙自行调光。手动调色、按住吹气仍实时控制。'))
+  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，可用「跟动画测一轮」试拍。':!supported?'定时灯光需 02.9 以上。仍可手动调光。':waiting?'收到灯带驱动回报后显示进度。':r?'左侧显示动画进度，右侧显示灯带驱动回传。':done?done.msg:'拍摄和定时练习由陶埙自行调光。手动调色、按住吹气仍实时控制。'))
   set('testLED',command?'停止测试':'快速对灯',command?'Stop':'4 s test')
   disabled('testLED',!command&&(!supported||ending||!!issue))
   disabled('testTake',!supported||!!r||issue)
