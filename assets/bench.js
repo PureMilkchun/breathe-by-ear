@@ -55,8 +55,36 @@ const bench=(()=>{
   $('#inside').scrollTop=0;notice('');lastCheck=''
   paint()
  }
+ function curveControl(){
+  const smooth=tune.smoothTest,inUse=tune.smoothScene
+  const sample=(v,cn,en,path)=>`<button id="curve${v?'Smooth':'Old'}" aria-pressed="${v===smooth}" onclick="bench.selectCurve(${v})"><svg viewBox="0 0 52 26" aria-hidden="true"><path d="${path}"/></svg><span>${cn}<small>${en}</small></span></button>`
+  return `<div class="curveTitle"><b>试灯曲线 · Preview</b><span>吸 ${durations[9]} s　吹 ${durations[10]} s</span></div>
+   <div class="curveOptions" role="group" aria-label="试灯曲线 · Preview curve">
+    ${sample(true,'对灯同款','Smooth','M2 23 C11 23 12 3 21 3 C34 3 37 23 50 23')}
+    ${sample(false,'原版曲线','Original','M2 23 C6 23 12 3 21 3 C24 3 22 11 30 16 C38 21 43 23 50 23')}
+   </div>
+   <div class="curveTarget"><span>练习和拍摄 · ${inUse?'对灯同款':'原版'}<small>Sessions &amp; shots</small></span>
+    <button id="applyCurve" onclick="bench.applyCurve()" ${inUse===smooth?'disabled':''}>${inUse===smooth?'✓ 已应用 · In use':smooth?'用对灯同款 · Apply':'用原版 · Apply'}</button></div>`
+ }
+ function selectCurve(smooth,apply=false){
+  if(!isOpen()||page!=='sync'||command||ending||holdTake)return
+  writeSetting(apply?'smoothScene':'smoothTest',smooth)
+  if(!apply)syncResult=null
+  $('#curvePanel').innerHTML=curveControl()
+  paint()
+ }
+ function applyCurve(){selectCurve(tune.smoothTest,true)}
+ const softSelected=()=>holdTake?tune.smoothTest:tune.smoothScene
+ // Board profile 0 is also the curve in the 4 second test. Only the
+ // preview below is sampled on the phone. Strip pixels run on the xun.
+ function predicted(out,dt,seconds){
+  const t=bound(dt/seconds,0,1)
+  const level=.5+(out ? .5 : -.5)*Math.cos(t*Math.PI)
+  const tail=out?bound((seconds-dt)*5,0,1):1
+  return Math.round(10*(tune.floor+(tune.ceiling-tune.floor)*Math.pow(level,tune.gamma)*tail*(2-tail)))
+ }
  function syncPage(){
-  return `<div class="hwTitle"><b>手机与灯光</b><em>Sync test</em></div>
+  return `<div class="hwTitle syncTitle"><b>手机与灯光</b><em>Sync test</em></div>
    <div class="twins">
     <div class="hwRun" id="checkName">等待测试</div>
     <div class="lampPair">
@@ -67,6 +95,7 @@ const bench=(()=>{
    </div>
    <div class="taskHint" id="syncHint"></div>
    ${seg(btn('testLED','快速对灯','4 s test','quick()',true),btn('testTake','跟动画测一轮','One breath','one()'))}
+   <div class="hwCard" id="curvePanel">${curveControl()}</div>
    <div class="hwCard settingRows">
     ${flag(duo('练习时同步灯光','Mirror light'),'setMirror(this.checked)',mirror,'mirrorToggle')}
     <div class="settingBtn" id="clockRow"><span>预制灯光</span><em id="clockOwner">陶埙计时 · Onboard</em></div>
@@ -152,19 +181,23 @@ const bench=(()=>{
  const canRun=()=>clockReady()&&snapshot.program&&typeof window.Host?.program==='function'
  function schedule(r,kind,op,offset,count){
   const t=time(),id=serial(),up=kind===44?2000:Math.round(durations[9]*1000),down=kind===44?2000:Math.round(durations[10]*1000)
-  r.plan={id,origin:t-offset-(op===2?up:0),up,down,first:round,count}
+  const smooth=kind===43&&softSelected()
+  r.plan={id,origin:t-offset-(op===2?up:0),up,down,first:round,count,smooth}
   if(r.tx)r.tx.set(id,{t,op,local:true,program:true,confirmed:false})
-  window.Host.program(ticket,kind,op,id,up,down,offset,count,stripColor.pack(0),stripColor.pack(1),tune.floor,tune.ceiling,Math.round(20*tune.gamma))
+  const data=[op,id,up,down,offset,count,stripColor.pack(0),stripColor.pack(1),tune.floor,tune.ceiling,Math.round(20*tune.gamma)]
+  if(smooth)window.Host.smooth(ticket,...data)
+  else window.Host.program(ticket,kind,...data)
  }
- // The initial lead is shared by both clocks. Normal phase changes send nothing.
+ const hasGroup=()=>canRun()&&(!softSelected()||typeof window.Host?.smooth==='function')
+ // One start time. The WebView never advances the board from animation frames.
  function prepareRun(n,elapsed){
   if((shots.active&&!shots.linked)||!clockReady()||manual||(!holdTake&&!mirror))return 0
   const r=holdTake?command:mirrorPhase
   if(!r||r.plan)return 0
   // Starting a full program clears the strip first on 02.11. A pre-lit
   // close-up instead enters FALL in-place with the board's phase clock.
-  if(!canRun()||loopMode==='single'||shots.active&&(n===10||tune.floor>0)){
-   timed(r,n===9?1:2,durations[n],elapsed,1,null)
+  if(!hasGroup()||loopMode==='single'||shots.active&&(n===10||tune.floor>0)){
+   timed(r,n===9?1:2,durations[n],elapsed,softSelected()?0:1,null)
    if(!holdTake)emitting=true
    return 0
   }
@@ -212,11 +245,11 @@ const bench=(()=>{
  }
  function clockMirror(out,dt,span,power){
   if(mirrorPhase.plan||!clockReady())return
-  if(canRun()&&loopMode!=='single'&&!mirrorPhase.clock&&!(shots.active&&out)){
+  if(hasGroup()&&loopMode!=='single'&&!mirrorPhase.clock&&!(shots.active&&out)){
    schedule(mirrorPhase,43,out?2:1,Math.round(dt*1000),shots.active?1:tune.rounds-round+1)
    return
   }
-  timed(mirrorPhase,out?2:1,span,dt,1,curve(power))
+  timed(mirrorPhase,out?2:1,span,dt,softSelected()?0:1,curve(power))
  }
  // Automatic completion must not cut the board's final few frames. An
  // explicit cut, a paused preview or an early finish always sends STOP.
@@ -284,11 +317,12 @@ const bench=(()=>{
  }
  function drive(out,value,dt,span){
   if(!holdTake||!command||preparing)return
+  if(tune.smoothTest)value=predicted(out,dt,span)
   if(command.plan){command.power=value;command.mode=out?2:1;command.peak=Math.max(command.peak,value);return}
-  if(clockReady())timed(command,out?2:1,span,dt,1,value)
+  if(clockReady())timed(command,out?2:1,span,dt,tune.smoothTest?0:1,value)
  }
  function one(){
-  if(!clockReady()||!measure('take'))return
+  if(!clockReady()||lampIssue()||darkPair()||!measure('take'))return
   holdTake={mark:holdMark,id,auto,quiet,round,completed,finishSoon,loopMode,manual,sceneOffset,stageStart,stageLength}
   tools.hidden=true;$('#screen').inert=true
   document.body.insertAdjacentHTML('beforeend',`<div id="syncTake"><div><b id="takePhase">准备动画</b><span id="takeValues">等待第一帧 · Preparing</span></div><button onclick="bench.endTake(false)">停止 <small>Stop</small></button></div>`)
@@ -485,7 +519,7 @@ const bench=(()=>{
    }else if(holdTake){
     if(ms>20000&&preparing){endTake(false);return}
     textAt('#takePhase',preparing?'准备动画…':(id===9?'吸气 · 渐亮':'吹气 · 渐暗')+'　'+Math.max(0,stageLength-(performance.now()-stageStart)/1000).toFixed(1)+' s')
-    textAt('#takeValues','手机 '+pct(r.power)+'　陶埙 '+(r.ext?pct(t-r.rxAt<430?r.back:null):'需目视'))
+    textAt('#takeValues',(tune.smoothTest?'对灯同款':'原版')+' '+pct(r.power)+'　陶埙 '+(r.ext?pct(t-r.rxAt<430?r.back:null):'需目视'))
    }
   }
  }
@@ -581,7 +615,7 @@ const bench=(()=>{
   const offline=soloUntil>time()&&!watched
   const tooLong=durations[9]+durations[10]>60
   $('#soloBox').hidden=!canRun()&&!offline
-  textAt('#soloNote',offline?'已请求断开。请看实物，约 '+Math.ceil((soloUntil-time())/1000)+' 秒后可重连。':tooLong?'单板测试限一轮 60 秒以内，请先缩短时长。':'自动断开，半秒后吸 '+durations[9]+' 秒、吹 '+durations[10]+' 秒。期间手机无法停灯，结束后重连。')
+  textAt('#soloNote',offline?'已请求断开。请看实物，约 '+Math.ceil((soloUntil-time())/1000)+' 秒后可重连。':tooLong?'单板测试限一轮 60 秒以内，请先缩短时长。':'断蓝牙单测使用原版曲线。自动断开，半秒后吸 '+durations[9]+' 秒、吹 '+durations[10]+' 秒。期间手机无法停灯，结束后重连。')
   disabled('soloTest',!ok||!!r||issue||tooLong)
   textAt('#checkName',offline?'单板测试 · Offline':r?.kind==='solo'?'等待单板确认…':label)
   textAt('#txLabel',done?.good?'动画峰值 · App':'动画进度 · App');textAt('#rxLabel',done?.good?'回传峰值 · Xun':'陶埙回传 · Xun')
@@ -594,12 +628,15 @@ const bench=(()=>{
   const trial=r||done
   textAt('#checkReturn',trial?.kind==='quick'?(trial.recovered?'分段启动回传 · Phase':'启动回传 · Response'):canRun()?(trial?.kind==='take'?'启动至首帧 · 含 0.5 秒准备':'整组计时 · Onboard'):supported?'分段计时 · Onboard':'启动回传 · Response')
   textAt('#roundTrip',Number.isFinite(ms)?ms+' ms':'— ms')
-  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，可用「跟动画测一轮」试拍。':!supported?'定时灯光需 02.9 以上。仍可手动调光。':waiting?'收到灯带驱动回报后显示进度。':r?'左侧显示动画进度，右侧显示灯带驱动回传。':done?done.msg:'拍摄和定时练习由陶埙自行调光。手动调色、按住吹气仍实时控制。'))
+  textAt('#syncHint',offline?'陶埙独立运行一轮，屏幕不模拟回传。':issue||(!ok?'连接陶埙后，可用「跟动画测一轮」试拍。':!supported?'定时灯光需 02.9 以上。仍可手动调光。':waiting?'收到灯带驱动回报后显示进度。':r?'左侧显示动画进度，右侧显示灯带驱动回传。':done?done.msg:'选好曲线，点「跟动画测一轮」。'))
   set('testLED',command?'停止测试':'快速对灯',command?'Stop':'4 s test')
   disabled('testLED',!command&&(!supported||ending||!!issue))
   disabled('testTake',!supported||!!r||issue)
   disabled('startFilm',!supported||!!r||issue)
   disabled('paceEdit',!!r)
+  disabled('curveSmooth',!!r)
+  disabled('curveOld',!!r)
+  disabled('applyCurve',!!r||tune.smoothTest===tune.smoothScene)
   $('#mirrorToggle').checked=mirror
   textAt('#hwStats',receivedFrames+' · 缺 '+droppedFrames)
   textAt('#hwAge',ok?Math.round(time()-signalAt)+' ms':'—')
@@ -639,5 +676,5 @@ const bench=(()=>{
  }
  function shotWave(){if(enhanced())action(33,serial())}
  return {shotHold,shotFade,shotWave,figure,lampIssue,fwText,clockReady,canRun,prepareRun,atPhase,solo,clockMirror,ownTail,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
-  changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
+  selectCurve,applyCurve,changed,mirrorRGB,quick,hold,strip:chooseStrip,cancel,play,mute,gain,bright,probeHands,drive,one,endTake,film}
 })()

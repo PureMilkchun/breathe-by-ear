@@ -196,3 +196,38 @@
  #tools .strips{padding:8px 14px}
  #tools .strips .readLine{margin-top:4px;padding-top:4px}
 }
+
+/* The test can be auditioned without changing the shoot. */
+#tools #curvePanel{padding:12px 12px 7px}
+#tools .curveTitle,#tools .curveTarget{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#tools .curveTitle{margin:0 2px 9px;color:var(--dim);font-size:12px}
+#tools .curveTitle b{color:var(--deep);font-size:14px;letter-spacing:-.02em}
+#tools .curveOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#tools .curveOptions button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:9px;line-height:1.32;
+ font-size:15px;font-weight:650;padding:7px 3px;border-radius:14px;border:1px solid transparent;
+ min-height:54px;color:var(--deep);background:#172f300c;text-align:left}
+#tools .curveOptions svg{flex:none;width:clamp(32px,10vw,51px);height:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+#tools .curveOptions button[aria-pressed=true]{color:var(--rich);border-color:var(--rich);background:color-mix(in srgb,var(--glimmer) 38%,white)}
+#tools .curveOptions span{min-width:0}
+#tools #curvePanel small{display:block;font-size:12px;opacity:.87;font-weight:510;margin-top:1px}
+#tools .curveTarget{margin:7px 0 0 2px;font-weight:590;font-size:13px;line-height:1.33;color:var(--deep)}
+#tools .curveTarget small{color:var(--dim)}
+#tools #syncHint{margin:9px 2px}
+#tools #applyCurve{font-size:13px;font-weight:660;min-height:44px;border-radius:12px;line-height:1.25;padding:5px 12px;background:var(--action);color:white}
+#tools #applyCurve:disabled{opacity:1;background:transparent;color:var(--rich)}
+@media(max-height:735px){
+ #tools .hwTitle.syncTitle{display:none}
+ #tools .syncTitle+.twins .lampPair{margin:9px 0 7px}
+ #tools .syncTitle+.twins .readLine{padding-top:7px}
+ #tools .syncTitle+.twins .lampPair .lens{width:39px;height:39px;margin:0 auto 6px}
+ #tools .syncTitle+.twins .lampPair strong{font-size:20px;margin-top:1px}
+ #tools #syncHint{margin:6px 2px}
+ #tools #syncHint+.choices button{min-height:50px;padding:5px}
+}
+@media(max-width:365px){
+ #tools #curvePanel{padding:10px 8px 6px}
+ #tools .curveTitle,#tools .curveTarget{font-size:12px;gap:2px}
+ #tools .curveTitle b{font-size:13px}
+ #tools .curveOptions button{gap:6px;font-size:14px}
+ #tools #applyCurve{padding:4px 6px;font-size:12px}
+}

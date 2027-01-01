@@ -117,7 +117,7 @@ const shots=(()=>{
   if(!current()||!$('#shotLink'))return
   const ok=fresh(),alert=ok&&bench.lampIssue(),s=$('.shotStatus')
   s.classList.toggle('ok',!!ok&&!alert);s.classList.toggle('warn',!!alert)
-  textAt('#shotLink',alert||(ok?(stripColor.enabled()&&!stripColor.lit(5)?'灯色上限为零 · Lights off':`Lull-0617 · ${bench.fwText()} · ${bench.clockReady()?'陶埙计时':'预制灯光需 02.9+'}`):watched?linkNames[response]:'未连陶埙 · 仅手机预演'))
+  textAt('#shotLink',alert||(ok?(stripColor.enabled()&&!stripColor.lit(5)?'灯色上限为零 · Lights off':`Lull-0617 · ${bench.fwText()} · ${bench.clockReady()?(tune.smoothScene?'陶埙计时 · 柔和':'陶埙计时'):'预制灯光需 02.9+'}`):watched?linkNames[response]:'未连陶埙 · 仅手机预演'))
   textAt('#shotConnect',watched?'断开':pendingBLE?'授权中':'连接陶埙')
   $('#shotConnect').disabled=!!pendingBLE||!!loading
   $('#blackout')?.toggleAttribute('disabled',!ok)

@@ -302,6 +302,18 @@ final class BleLink {
    requested=false;finishClose();
   });
  }
+ void smooth(int key,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
+  long at=now();
+  io.post(()->{
+   long t=now();
+   if(key!=ticket||!requested||closing||!subscribed||!hasData||!decoder.clock()||
+      t-at>=Xun.FRESH_MS||t-lastData>Xun.FRESH_MS)return;
+   try{lights.smooth(op,id,up,down,offset,cycles,a,b,lo,hi,gamma,at);}
+   catch(IllegalArgumentException bad){return;}
+   soloToken=0;
+   if(!lights.busy())drain();
+  });
+ }
  void timed(int key,int op,int id,int duration,int elapsed,int a,int b,int lo,int hi,int gamma20,int profile){
   long at=now();
   io.post(()->{
@@ -357,6 +369,7 @@ final class BleLink {
   if(!closing&&hasData&&t-lastData>Xun.FRESH_MS&&state.equals("online")){
    clearSamples();state="stale";
   }
+  if(!closing&&hasData&&t-lastData>=800)lights.stopSmooth(t);
   if(lights.busy()&&t-writeAt>550){lost();return;}
   byte[] frame=lights.take(t);
   if(frame!=null){

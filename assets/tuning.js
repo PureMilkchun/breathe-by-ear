@@ -9,7 +9,7 @@ const limits={
  displayCount:[18,1,999,1],displayTime:[180,1,5999,1],hrvFirst:[42,1,999,1],hrvLast:[56,1,999,1]
 }
 for(const [n,value] of Object.entries(stageDefaults))limits['t'+n]=[value, n==9||n==10?1:.5,n==9||n==10?120:300,.1]
-const switches={showMonitor:false,typeOn:true,showBrand:true,showCue:true,showRound:true,showClock:false,showGesture:true,showQuote:true,showBars:true,voiceOn:true,xunOn:true}
+const switches={smoothTest:true,smoothScene:false,showMonitor:false,typeOn:true,showBrand:true,showCue:true,showRound:true,showClock:false,showGesture:true,showQuote:true,showBars:true,voiceOn:true,xunOn:true}
 let prefs={},tune={},durations={}
 const bound=(v,min,max)=>Math.min(max,Math.max(min,v))
 const tidy=(k,v)=>{

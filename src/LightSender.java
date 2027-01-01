@@ -9,10 +9,54 @@ final class LightSender {
  // identical token as proof of presence; it never repositions the LED curve.
  // Keep the lease on the BLE thread, independent of WebView frame times.
  private byte[] clock;
+ // 02.11 can run the quick-test cosine at arbitrary durations via CLOCK,
+ // but its whole-program QUICK packet is restricted to 2s + 2s. Keep the
+ // two phase deadlines on the BLE thread. The board owns all LED samples.
+ private static final class SmoothRun {
+  final byte[] rise,fall;
+  final int id,up,period,count;
+  final long start;
+  long due;
+  SmoothRun(int op,int id,int up,int down,int at,int count,int a,int b,int lo,int hi,int gamma,long now){
+   if((op!=1&&op!=2)||at< -500||at>(op==1?up:down)||count<1||count>99)
+    throw new IllegalArgumentException();
+   rise=Xun.timed(1,id,up,0,a,b,lo,hi,gamma,0);
+   fall=Xun.timed(2,id,down,0,a,b,lo,hi,gamma,0);
+   this.id=id;this.up=up;this.period=up+down;this.count=count;
+   start=now-at-(op==2?up:0);due=now+Math.max(0,-at);
+  }
+ }
+ private SmoothRun smooth;
+ void smooth(int op,int id,int up,int down,int offset,int count,int a,int b,int lo,int hi,int gamma,long now){
+  SmoothRun s=new SmoothRun(op,id,up,down,offset,count,a,b,lo,hi,gamma,now);
+  forgetClock();next=null;smooth=s;
+ }
+ void stopSmooth(long now){if(smooth!=null)offer(0,smooth.id,0,now);}
+ private void stepSmooth(long now){
+  SmoothRun s=smooth;
+  if(s==null)return;
+  if(clock!=null&&now-refreshAt>=400){stopSmooth(now);return;}
+  if(now<s.due)return;
+  long elapsed=now-s.start;
+  if(now-s.due>=Xun.FRESH_MS||elapsed>=s.period*(long)s.count){
+   stopSmooth(now);return;
+  }
+  int within=(int)(elapsed%s.period);
+  boolean rising=within<s.up;
+  int offset=within-(rising?0:s.up);
+  s.due=now-within+(rising?s.up:s.period);
+  clock=null;next=(rising?s.rise:s.fall).clone();
+  next[6]=(byte)(offset/2);next[7]=(byte)(offset>>>9);freshAt=now;
+ }
+ private void renewAt(long now){
+  refreshAt=now+RENEW_MS;
+  // Do not let a heartbeat occupy the write slot for the next turn.
+  if(smooth!=null&&refreshAt+INTERVAL_MS>=smooth.due)refreshAt=smooth.due;
+ }
  private long refreshAt,expiresAt;
  private static final int RENEW_MS=230;
  void forgetClock(){
-  clock=null;
+  smooth=null;clock=null;
   if(next!=null&&next[0]==0x2a)next=null;
  }
  private static int u16(byte[] v,int n){return (v[n]&255)|((v[n+1]&255)<<8);}
@@ -47,13 +91,17 @@ final class LightSender {
  private int interval(){return next!=null&&next[0]==0x2f?40:INTERVAL_MS;}
  long waitMs(long now){
   if(stop!=null||mute!=null||action!=null||extra!=null)return 0;
-  if(next==null)return clock==null?120:Math.min(120,Math.max(0,refreshAt-now));
+  if(next==null){
+   long idle=clock==null?120:Math.min(120,Math.max(0,refreshAt-now));
+   return smooth==null?idle:Math.min(idle,Math.max(0,smooth.due-now));
+  }
   return submitted<0?0:Math.max(0,interval()-(now-submitted));
  }
  String status(){return status;}
  boolean stopPending(){return stop!=null||writing==0||writing==127;}
  byte[] take(long now){
   if(busy())return null;
+  stepSmooth(now);
   // A suspended radio must never restart an expired segment at the peak.
   if(clock!=null&&(now>=expiresAt||now-refreshAt>=400))clock=null;
   byte[] v;
@@ -64,7 +112,7 @@ final class LightSender {
   else{
    action=extra=null;
    if(clock!=null&&now>=refreshAt&&next==null){
-    refreshAt=now+RENEW_MS;
+    renewAt(now);
     submitted=now;writing=clock[1]&255;
     return clock.clone();
    }
@@ -90,7 +138,7 @@ final class LightSender {
     if(!hold&&now>=expiresAt)return null;
     elapsed=Math.min(span,elapsed+(int)((now-freshAt)/2));
     v[6]=(byte)elapsed;v[7]=(byte)(elapsed>>>8);
-    clock=v.clone();refreshAt=now+RENEW_MS;
+    clock=v.clone();renewAt(now);
    }
    submitted=now;
   }
@@ -104,6 +152,6 @@ final class LightSender {
   writing=-1;
  }
  void clear(){
-  writing=-1;next=stop=mute=action=extra=clock=null;submitted=-1;status="idle";
+  smooth=null;writing=-1;next=stop=mute=action=extra=clock=null;submitted=-1;status="idle";
  }
 }

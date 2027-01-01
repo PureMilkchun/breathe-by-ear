@@ -207,7 +207,11 @@ public final class LinkCheck {
   check(packet[6]==20);queue.complete(true);
   check(queue.take(111)==null);
   queue.timed(Xun.timed(2,2,120000,119998,0,1,50,99,60,0),120);
-  expected(queue.take(180),"2a02020060ea60ea00000000000132633c00");queue.complete(true);
+  // The request had only 2 ms remaining; 60 ms later it must not relight.
+  check(queue.take(180)==null&&!queue.busy());
+  expected(Xun.timed(2,2,120000,120000,0,1,50,99,60,0),"2a02020060ea60ea00000000000132633c00");
+  queue.timed(Xun.timed(2,2,120000,119994,0,1,50,99,60,0),181);
+  expected(queue.take(185),"2a02020060ea5fea00000000000132633c00");queue.complete(true);
   queue.timed(first,190);queue.offer(0,3,0,191);expected(queue.take(191),"270003000000");
   queue.complete(true);check(queue.take(390)==null);
   for(int duration:new int[]{-20,999,120001}){

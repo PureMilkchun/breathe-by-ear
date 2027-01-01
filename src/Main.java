@@ -109,6 +109,9 @@ public final class Main extends Activity {
   @JavascriptInterface public void program(int key,int kind,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
     if(foreground)board.program(key,kind,op,id,up,down,offset,cycles,a,b,lo,hi,gamma);
    }
+  @JavascriptInterface public void smooth(int key,int op,int id,int up,int down,int offset,int cycles,int a,int b,int lo,int hi,int gamma){
+   if(foreground)board.smooth(key,op,id,up,down,offset,cycles,a,b,lo,hi,gamma);
+  }
   @JavascriptInterface public void detach(int key,int id){
     if(foreground)board.detach(key,id);
    }
