@@ -91,6 +91,10 @@ def run(browser,apk,w,h,theme,lang):
             check("timers.length===1 && timers[0][1]===1 && timers[0][3]===timers[0][4] && timers[0][8]===30")
         if i in (9,10):
             check("id===10&&timers.length===1&&timers[0][8]===100")
+        if i==2:
+            # Crossing the old standby cutoff must renew the same fixed pose.
+            ev("shots.tick(performance.now()+31000)")
+            check("timers.length===2&&timers[1].join()===timers[0].join()&&calls.length===cutCount")
         if i==13:
             p.wait_for_timeout(1600)
             check("id===15&&shots.shortReview")
@@ -132,6 +136,12 @@ def run(browser,apk,w,h,theme,lang):
         if i==1:
             wait_for(p,"$('#shotMask').dataset.state==='held'",11000)
             check("timers.length===4&&timers[1][1]===1&&timers[2][1]===2&&timers[2][3]===2850&&timers[3][8]===30")
+        if i==2:
+            # Finishing the voice must not extinguish the prop or replay audio.
+            wait_for(p,"$('#shotMask').dataset.state==='held'",12000)
+            ev("shots.tick(performance.now()+32000)")
+            check("shots.linked&&id===2&&voices.join(',')==='hold'&&timers.length>=4")
+            check("timers.every(t=>t.join()===timers[0].join())&&calls.length===cutCount")
         if i==4:
             wait_for(p,"$('#shotMask').dataset.state==='held'")
             check("timers.length===2&&timers[1][1]===2&&timers[1][3]===3600&&timers[1][10]===0")
@@ -147,6 +157,8 @@ def run(browser,apk,w,h,theme,lang):
             wait_for(p,"fresh()")
         check("rgb.length===0 && calls.every(c=>c[1]===0) && commands.every(c=>c[1]===0||c[1]===33)")
         ev('backPressed()')
+        if i==2:
+            check("calls.length>cutCount&&calls.at(-1)[1]===0")
         check("tools.open&&currentTab===5&&!shots.active&&zh===savedLang&&manual&&!mirror&&tune.showMonitor&&id===1")
         assert not errors,errors
         print(theme,lang,i,"OK",flush=True)

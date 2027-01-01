@@ -3,7 +3,7 @@
 const shots=(()=>{
  const plan=[
   ['A','发现微光','First glow','陶埙微亮，轻轻起伏一次。手机保持黑屏。'],
-  ['B','点开 App','Open app','点图标打开首页，点 Check in first 进入捧起提示。'],
+  ['B','点开 App','Open app','点图标打开首页，点 Check in first 进入捧起提示。微光保持到换镜。'],
   ['C','捧起提示','Hold gently','画面停在捧起提示，播放双手捧起的引导。'],
   ['B','双手捧起','Thumbs','听到拇指提示后将陶埙捧起，微光渐暗。'],
   ['C','手机提问','Question','只问第一句，停在问题画面。'],
@@ -72,7 +72,7 @@ const shots=(()=>{
   const t=durations[9]+' + '+durations[10]+'s'
   if(full(i))return t
   if(i===9||i===10)return '↓ '+durations[10]+'s'
-  return ['','微光','微光','微光','渐暗','一句','静音','','','','','提示',options.audio?'手机音':'静音','示例','无灯','断电','断电','实时'][i]
+  return ['','微光','常亮','微光','渐暗','一句','静音','','','','','提示',options.audio?'手机音':'静音','示例','无灯','断电','断电','实时'][i]
  }
  function fill(){
   $('.cameras').innerHTML=Object.entries(cameras).map(([k,c])=>`<button data-camera="${k}" aria-pressed="${k===filter}" onclick="shots.select('${k}')">${k==='all'?'01–18':k}<small>${c}</small></button>`).join('')
@@ -94,7 +94,7 @@ const shots=(()=>{
     <label class="shotLevel">开场微光 · 相对灯色上限 <b id="shotPeak">${options.glow}%</b><input type="range" min="5" max="100" step="5" value="${options.glow}" oninput="shots.set('glow',+this.value)"></label>
     <div class="shotGo">${option('调色 · Lights',"panel(1);bench.go('light')")}${option('节奏 · Timing',"panel(3)")}</div>
     <p>02 跟着手指点按，不等倒计时。其余镜头右下角轻点开始，长按约 1 秒回到首帧。结束后保留画面，再点可重拍。长按顶部中央或按返回键换镜。</p>
-    <p>01–04 的微光、09 和 10 的高亮最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯色和亮度上限沿用硬件页，明暗变化由陶埙计时。离开拍摄自动恢复原设置。</p>
+    <p>02 拍摄期间微光常亮，提示仅播一次，返回选镜即停。01、03、04、09、10 最多待机 30 秒，长按右下角可重新就位。</p><p>拍摄中隐藏调试条，关闭点按跳段和环境声。提示与回听沿用手机音量开关。灯色和亮度上限沿用硬件页，明暗变化由陶埙计时。离开拍摄自动恢复原设置。</p>
     </div>
    </details>
    ${filter==='E'||filter==='all'&&recent>=14?'<div class="shotSafety">15、16 需要手动断电。屏幕变黑和熄灯都不会切断电源。</div>':''}
@@ -104,7 +104,7 @@ const shots=(()=>{
     return filter==='all'||cam===filter?`<button class="shotCard" data-shot="${i}" onclick="shots.arm(${i})" aria-label="${pad(i)} ${c} ${cam} ${msg}" ${i===recent?'aria-current="true"':''}>
      <span class="takeId">${pad(i)}</span><span class="takeName">${c}<small>${en}</small></span><span class="takeCam">${cam}</span><span class="takeHint">${sceneNote(i)}</span></button>`:''
    }).join('')}</div>
-   <div class="shotNotes">${plan.map(([cam,c,en,msg],i)=>filter==='all'||cam===filter?`<p><b>${pad(i+1)}</b>${i===8&&options.fullSide?'侧面拍完整轮，等吸完再靠近吹口。':i===1&&!options.icon?'在首页点第一项，进入捧起提示。':msg}</p>`:'').join('')}</div>
+   <div class="shotNotes">${plan.map(([cam,c,en,msg],i)=>filter==='all'||cam===filter?`<p><b>${pad(i+1)}</b>${i===8&&options.fullSide?'侧面拍完整轮，等吸完再靠近吹口。':i===1&&!options.icon?'在首页点第一项，进入捧起提示。微光保持到换镜。':msg}</p>`:'').join('')}</div>
    <p class="shotSafety">拆装请手动断电。17 需要真机信号，13 为样例。</p>`
   footer();paint()
  }
@@ -145,7 +145,10 @@ const shots=(()=>{
   const r=session
   if(!r)return
   r.lamp=level
-  if(linked()&&!suspended)bench.shotHold(level)
+  if(linked()&&!suspended){
+   r.pose=bench.shotHold(level,r.i===2?r.pose:undefined)
+   r.renewAt=performance.now()+10000
+  }
  }
  function off(natural=false){
   if(emitting){endMirror(natural);if(session)session.lamp=0}
@@ -159,6 +162,13 @@ const shots=(()=>{
   if(r.i===17){
    if(t-r.stream>780){bench.shotWave();r.stream=t}
    if(t-r.lastPlot>75)plot()
+  }
+  // Shot 02 spans the icon, home, a single voice cue and the held pose.
+  // Renew the same fixed level while this take remains visible and paired.
+  // Losing the UI still leaves the independent native hold deadline in force.
+  if(r.i===2){
+   if(r.lamp>0&&r.pose&&!document.hidden&&!suspended&&t>=r.renewAt)lamp(r.lamp)
+   return
   }
   if(r.lamp>0&&r.state==='ready'&&t-r.at>30000){lamp(0);r.expired=true}
  }
@@ -240,7 +250,9 @@ const shots=(()=>{
  }
  function done(){
   // Keep the last picture in frame until the director explicitly calls a cut.
-  auto=false;wind.stop();off(true);state('held')
+  auto=false;wind.stop()
+  if(session.i!==2)off(true)
+  state('held')
  }
  const upGlow=()=>bound(Math.round(tune.ceiling*options.glow/100),1,tune.ceiling)
  const dimOnly=i=>i===10||i===9&&!options.fullSide

@@ -666,10 +666,12 @@ const bench=(()=>{
   if(page==='mic')paintMic(redraw)
   if(page==='audio')paintSound()
  }
- function shotHold(level){
+ function shotHold(level,token){
   if(!level){if(watched)window.Host?.phase(ticket,0,0);return}
   // A completed rise holds the same high endpoint as the following fall.
-  segment(1,serial(),1000,1000,0,level,20,0)
+  const id=token||serial()
+  segment(1,id,1000,1000,0,level,20,0)
+  return id
  }
  function shotFade(rise,ms,lo,hi){
   segment(rise?1:2,serial(),ms,0,lo,hi,20,0)
