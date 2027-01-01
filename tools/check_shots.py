@@ -112,9 +112,15 @@ def run(browser,apk,w,h,theme,lang):
         if i in (7,8,18):
             check("id===9&&auto")
             if i==18:check("$('#shotMask').classList.contains('dark')")
+            # A software-rendered touch can take longer than the entire rise,
+            # especially behind the opaque mask in 18. Check the actual turn
+            # time against the original plan even if the tap returns late.
+            ev("window.riseAt=bench.atPhase(9);window.riseMs=durations[9]*1000")
+            check("Number.isFinite(riseAt)&&riseMs===plans[0][4]")
             p.touchscreen.tap(w//2,h//2)
-            check("id===9&&auto")
+            check("auto&&bench.atPhase(9)===riseAt&&(id===9||id===10)")
             wait_for(p,"id===10&&auto")
+            check("stageStart>=riseAt+riseMs-3&&plans.length===1")
             wait_for(p,"id===11&&!auto")
             check("plans.length===1&&plans[0][1]===43&&plans[0][7]===1&&timers.length===0&&calls.length===cutCount")
             if i!=18:check("voices.join(',')==='in2,out2'")
