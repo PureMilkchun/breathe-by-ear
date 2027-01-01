@@ -13,7 +13,7 @@ const shots=(()=>{
   ['A','靠近吹口','Blow','侧面轻吹，从最亮处渐暗。'],
   ['B','渐暗补拍','Dim insert','从吹气开始补拍 10。连拍请选 08。'],
   ['B','换手抬起','Lift','从双手放低切到贴耳提示，等待换手。'],
-  ['A','贴耳回听','Listen','陶埙随三声埙音渐亮渐暗。声音走手机，静音拍摄也会起伏。'],
+  ['A','贴耳回听','Listen','先听贴耳提示，再听三声埙音。声音走手机，静音拍摄也会起伏。'],
   ['C','练后回顾','Summary','停留在回顾页。展示示例数据。'],
   ['E','外壳试握','Grip','黑屏、停灯。转动外壳露出吹口。'],
   ['E','开壳','Open shell','黑屏、停灯。先手动断开全部电源再开壳。'],
@@ -308,6 +308,39 @@ const shots=(()=>{
   short:[[50,1050,2050,84,9,60],[2050,3050,4170,78,8,13],[4170,5170,6170,70,10,19]],
   long:[[340,1400,2620,84,11,16],[3460,4740,6800,78,8,10],[7510,8590,10370,70,9,15]]
  }
+ // 12 is also shot independently. Carry the spoken tail of 11 into the
+ // take, keeping the instrument dark until playback actually starts.
+ function cueEar(){
+  const r=session,gen=r.gen
+  const valid=()=>session===r&&r.gen===gen&&r.state==='running'&&!suspended&&id===12
+  const begin=()=>{if(valid()){clearTimeout(r.next);frame(13);listen()}}
+  if(!options.audio||!tune.voiceOn||!tune.narration){begin();return}
+  if(zh&&window.Host?.canSpeak?.()){
+   voice('shotEar',12)
+   const start=performance.now()
+   function readyToHear(){
+    if(!valid())return
+    if(performance.now()-start<6500&&window.Host?.speaking?.())later(90,readyToHear)
+    else begin()
+   }
+   later(2450,readyToHear)
+   return
+  }
+  // The original local recording is also available offline if there is
+  // no installed Chinese voice. An abandoned take cannot start the next one.
+  silentSpeech()
+  const cue=speech=sample('shotEar')
+  setAudio(cue,'shotEar',12);cue.playbackRate=1
+  const fail=()=>{
+   if(!valid()||speech!==cue)return
+   issue='贴耳提示播放失败，请重新选镜 · Cue failed'
+   exit()
+  }
+  cue.onended=()=>{if(valid()&&speech===cue)later(90,begin)}
+  cue.onerror=fail
+  later(8000,fail)
+  cue.play().catch(fail)
+ }
  function listen(){
   const r=session,gen=r.gen,kind=options.shortEar?'short':'long'
   const score=earScore[kind],levels=EAR_LEVELS[kind],length=levels.length*40
@@ -395,7 +428,7 @@ const shots=(()=>{
   }else if(i===11){
    later(950,()=>{frame(12);voice('shotEar',12);later(6800,done)})
   }else if(i===12){
-   frame(13);listen()
+   cueEar()
   }else if(i===13){
    // The summary is already visible at standby. Keep it in place.
    later(5200,done)

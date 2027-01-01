@@ -92,6 +92,7 @@ public final class Main extends Activity {
    tts.speak(message,TextToSpeech.QUEUE_FLUSH,p,"guide");
   });}
   @JavascriptInterface public boolean canSpeak(){return chinese;}
+  @JavascriptInterface public boolean speaking(){TextToSpeech engine=tts;return engine!=null&&chinese&&engine.isSpeaking();}
   @JavascriptInterface public void leave(){runOnUiThread(()->moveTaskToBack(true));}
   @JavascriptInterface public boolean hasBluetooth(){return hasAccess();}
   @JavascriptInterface public void enableBluetooth(){runOnUiThread(()->{
