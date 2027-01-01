@@ -13,7 +13,7 @@ const shots=(()=>{
   ['A','靠近吹口','Blow','侧面轻吹，从最亮处渐暗。'],
   ['B','渐暗补拍','Dim insert','从吹气开始补拍 10。连拍请选 08。'],
   ['B','换手抬起','Lift','从双手放低切到贴耳提示，等待换手。'],
-  ['A','贴耳回听','Listen','画面转为回听，埙声由手机播放。'],
+  ['A','贴耳回听','Listen','陶埙随三声埙音渐亮渐暗。声音走手机，静音拍摄也会起伏。'],
   ['C','练后回顾','Summary','停留在回顾页。展示示例数据。'],
   ['E','外壳试握','Grip','黑屏、停灯。转动外壳露出吹口。'],
   ['E','开壳','Open shell','黑屏、停灯。先手动断开全部电源再开壳。'],
@@ -22,7 +22,7 @@ const shots=(()=>{
   ['E','成品点灯','Light test','手机黑屏。陶埙按吸吹时长亮暗一轮。']
  ]
  const cameras={all:'全部',A:'窗侧',B:'肩后',C:'手机',D:'回答',E:'桌面'}
- const defaults={wait:2,glow:30,english:true,audio:true,short:true,fullSide:false,icon:true}
+ const defaults={wait:2,glow:30,english:true,audio:true,short:true,shortEar:true,fullSide:false,icon:true}
  let options={...defaults},filter='all',recent=0,scroll=0,session=null,pending=0,loading=0,issue=''
  const current=()=>tools.open&&currentTab===5
  const readInt=(key,lo,hi)=>bound(Math.trunc(Number(localStorage[key])||0),lo,hi)
@@ -72,7 +72,7 @@ const shots=(()=>{
   const t=durations[9]+' + '+durations[10]+'s'
   if(full(i))return t
   if(i===9||i===10)return '↓ '+durations[10]+'s'
-  return ['','微光','常亮','微光','渐暗','一句','静音','','','','','提示',options.audio?'手机音':'静音','示例','无灯','断电','断电','实时'][i]
+  return ['','微光','常亮','微光','渐暗','一句','静音','','','','','提示',options.shortEar?'三声 6s':'三声 11s','示例','无灯','断电','断电','实时'][i]
  }
  function fill(){
   $('.cameras').innerHTML=Object.entries(cameras).map(([k,c])=>`<button data-camera="${k}" aria-pressed="${k===filter}" onclick="shots.select('${k}')">${k==='all'?'01–18':k}<small>${c}</small></button>`).join('')
@@ -90,6 +90,8 @@ const shots=(()=>{
     ${details('audio','手机提示与埙声','Phone audio')}
     ${details('icon','02 从图标开始','App icon')}
     ${details('fullSide','09 从吸气开始','Full cycle')}
+    ${details('shortEar','12 样片三声 · 6 秒','Film edit')}
+    <p>12 关闭样片时长后使用约 11 秒的完整埙声。静音只关闭出声，保留三次灯光起伏。</p>
     ${details('short','13 三次 · 一分钟','Sample')}
     <label class="shotLevel">开场微光 · 相对灯色上限 <b id="shotPeak">${options.glow}%</b><input type="range" min="5" max="100" step="5" value="${options.glow}" oninput="shots.set('glow',+this.value)"></label>
     <div class="shotGo">${option('调色 · Lights',"panel(1);bench.go('light')")}${option('节奏 · Timing',"panel(3)")}</div>
@@ -208,14 +210,13 @@ const shots=(()=>{
  function voice(key,scene){
   silentSpeech()
   if(!options.audio||!key)return
-  if(key==='xun'?(!tune.xunOn||!tune.replay):(!tune.voiceOn||!tune.narration))return
-  if(zh&&key!=='xun'){
+  if(!tune.voiceOn||!tune.narration)return
+  if(zh){
    const text=({shotAsk:'今天过得怎么样？',shotEar:'把陶埙贴近耳边。',shotThumbs:'拇指轻轻放在感应区。'})[key]||lines[scene]
    if(text)window.Host?.voice?.(text,tune.narration,100)
    return
   }
   const a=speech=sample(key);setAudio(a,key,scene);a.playbackRate=1
-  if(key==='xun')a.ontimeupdate=()=>{if(speech===a&&$('.track'))$('.track').style.setProperty('--at',Math.min(100,a.currentTime/11.2*100)+'%')}
   a.play().catch(()=>{})
  }
  function state(value){
@@ -234,7 +235,7 @@ const shots=(()=>{
  function cancelJobs(){
   const r=session
   if(!r)return
-  r.gen++;clearTimeout(r.next)
+  r.gen++;clearTimeout(r.next);cancelAnimationFrame(r.earFrame)
   clearScene();wind.stop();auto=false;bg?.pause();off()
  }
  function later(ms,fn){
@@ -300,6 +301,73 @@ const shots=(()=>{
    frame(11)
   })
  }
+ // The shot and the ordinary practice player have separate edits. Each tuple
+ // marks one note's onset, crest, release, relative peak and two easings.
+ // CLOCK requires at least 1 s per segment. The xun fills in every LED step.
+ const earScore={
+  short:[[50,1050,2050,84,9,60],[2050,3050,4170,78,8,13],[4170,5170,6170,70,10,19]],
+  long:[[340,1400,2620,84,11,16],[3460,4740,6800,78,8,10],[7510,8590,10370,70,9,15]]
+ }
+ function listen(){
+  const r=session,gen=r.gen,kind=options.shortEar?'short':'long'
+  const score=earScore[kind],levels=EAR_LEVELS[kind],length=levels.length*40
+  const track=$('#ui .track'),bars=track.querySelectorAll('i')
+  const envelope=t=>{
+   const x=bound(t/40-.5,0,levels.length-1),j=Math.floor(x)
+   return (levels[j]+(levels[Math.min(j+1,levels.length-1)]-levels[j])*(x-j))/100
+  }
+  // A static outline of the actual waveform under the moving playhead.
+  bars.forEach((bar,j)=>{
+   const amp=envelope(length*(j+.5)/bars.length)
+   bar.style.height=(5+amp*(47+6*Math.cos(j*1.5)))+'px'
+  })
+  track.classList.add('listening')
+  const sound=options.audio&&tune.xunOn&&tune.replay>0
+  const a=sound?sample(options.shortEar?'earTake':'xun'):null
+  let anchor=performance.now(),last=-1,phase=-1,waiting=anchor
+  function valid(){return session===r&&r.gen===gen&&r.state==='running'&&!suspended}
+  function light(t){
+   if(!linked()||!fresh()||!bench.clockReady())return
+   const i=score.findIndex(([start,,end])=>t>=start&&t<end)
+   if(i<0){if(r.lamp)lamp(0);phase=-1;return}
+   const [start,top,end,peak,up,down]=score[i],rise=t<top,slot=2*i+(rise?0:1)
+   if(slot===phase)return
+   phase=slot
+   const span=rise?top-start:end-top,offset=Math.floor(t-(rise?start:top))
+   if(span-offset<65)return
+   r.lamp=Math.max(1,Math.round(tune.ceiling*peak/100))
+   bench.shotFade(rise,span,0,r.lamp,offset,rise?up:down)
+  }
+  function finish(problem){
+   if(!valid())return
+   cancelAnimationFrame(r.earFrame);clearTimeout(r.next)
+   if(problem){issue='回听音频未能播放，请重拍 · Playback interrupted';silentSpeech()}
+   track.style.setProperty('--at',problem?'0%':'100%')
+   track.style.setProperty('--note','0')
+   done()
+  }
+  function step(){
+   if(!valid())return
+   const now=performance.now()
+   // Muted takes still run the identical visual score for dubbing.
+   const t=a?a.currentTime*1000:now-anchor
+   if(a?.ended||(!a&&t>=length)){finish(false);return}
+   if(t>last){last=t;waiting=now}
+   else if(now-waiting>1500){finish(true);return}
+   const part=Math.min(1,t/length)
+   track.style.setProperty('--at',(part*100)+'%')
+   track.style.setProperty('--note',envelope(t).toFixed(3))
+   light(t)
+   r.earFrame=requestAnimationFrame(step)
+  }
+  later(length+3500,()=>finish(true))
+  if(a){
+   speech=a;setAudio(a,'xun',13)
+   a.onended=()=>finish(false)
+   a.play().catch(()=>finish(true))
+  }
+  step()
+ }
  function roll(){
   const r=session,i=r.i
   if(r.hw&&!fresh())pollBoard(r.ticket)
@@ -327,7 +395,7 @@ const shots=(()=>{
   }else if(i===11){
    later(950,()=>{frame(12);voice('shotEar',12);later(6800,done)})
   }else if(i===12){
-   frame(13);voice('xun',13);later(11400,done)
+   frame(13);listen()
   }else if(i===13){
    // The summary is already visible at standby. Keep it in place.
    later(5200,done)

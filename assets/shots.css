@@ -87,3 +87,11 @@
 .taking .optical b{font-size:16px;font-weight:620}
 .taking .optical span{float:right;font:500 15px/1.3 Inter,sans-serif}
 .taking .optical canvas{position:relative;display:block;inset:auto;width:100%;height:145px;margin-top:13px}
+
+/* Shot 12 follows the recorded notes. The ordinary playback page is unchanged. */
+.taking #ui .track.listening{--note:0;--at:0%;mask-image:none;isolation:isolate}
+.taking #ui .track.listening .waves{mask-image:linear-gradient(90deg,#000 var(--at),#0007 var(--at));transform:scaleY(calc(.40 + .68 * var(--note)))}
+.taking #ui .track.listening .waves i{animation:none}
+.taking #ui .track.listening:before{position:absolute;content:"";left:var(--at);bottom:-4px;width:144px;height:72px;transform:translateX(-50%);background:radial-gradient(ellipse,#ffcb759c,transparent 69%);opacity:var(--note);z-index:-1}
+.taking .E #ui .track.listening:before{background:radial-gradient(ellipse,#fffeebde,transparent 69%)}
+@media(prefers-reduced-motion:reduce){.taking #ui .track.listening .waves{transform:none}}

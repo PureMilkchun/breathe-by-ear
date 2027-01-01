@@ -109,7 +109,7 @@ def run(browser,apk,w,h,theme,lang):
             trigger()
         p.wait_for_timeout(150)
         if i in (2,3,4,5,7,8,9,10,12):
-            expected={2:"hold",3:"hold",4:"shotThumbs",5:"shotAsk",7:"in2",8:"in2",9:"out2",10:"out2",12:"xun"}[i]
+            expected={2:"hold",3:"hold",4:"shotThumbs",5:"shotAsk",7:"in2",8:"in2",9:"out2",10:"out2",12:"earTake"}[i]
             check("voices.join(',')==='"+expected+"'")
         if i in (1,6,13,17,18):
             check("voices.length===0")
@@ -147,6 +147,12 @@ def run(browser,apk,w,h,theme,lang):
             check("timers.length===2&&timers[1][1]===2&&timers[1][3]===3600&&timers[1][10]===0")
         if i==11:
             wait_for(p,"id===12&&voices[0]==='shotEar'")
+        if i==12:
+            # Three notes, each with its own board-clock rise and fall.
+            wait_for(p,"$('#shotMask').dataset.state==='held'",10000)
+            check("speech.ended&&$('.track').style.getPropertyValue('--at')==='100%'")
+            check("timers.map(t=>t[1]).join()==='1,2,1,2,1,2'&&calls.length>cutCount")
+            check("timers.every(t=>t[3]>=1000&&t[4]<t[3]&&t[10]===0)")
         if i==17:
             wait_for(p,"$('#rateLeft').textContent.includes('68')")
             p.wait_for_timeout(700)

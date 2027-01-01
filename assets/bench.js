@@ -673,8 +673,8 @@ const bench=(()=>{
   segment(1,id,1000,1000,0,level,20,0)
   return id
  }
- function shotFade(rise,ms,lo,hi){
-  segment(rise?1:2,serial(),ms,0,lo,hi,20,0)
+ function shotFade(rise,ms,lo,hi,offset=0,gamma=20){
+  segment(rise?1:2,serial(),ms,offset,lo,hi,gamma,0)
  }
  function shotWave(){if(enhanced())action(33,serial())}
  return {shotHold,shotFade,shotWave,figure,lampIssue,fwText,clockReady,canRun,prepareRun,atPhase,solo,clockMirror,ownTail,resetClock,open,go,leave,linkDown,lost,sample,receive,tick,paint,clearTelemetry,resetMeter,get take(){return !!holdTake},
